@@ -23,6 +23,10 @@ import NotificationScreen from '../screens/NotificationScreen';
 import ReferAndEarnScreen from '../screens/ReferAndEarnScreen';
 import WalletScreen from '../screens/WalletScreen';
 import FavouriteDoctorScreen from '../screens/FavouriteDoctorScreen';
+import TermsAndConditionsScreen from '../screens/TermsAndConditionsScreen';
+import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
+import SearchScreen from '../screens/SearchScreen';
+import QueueScreen from '../screens/QueueScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -75,6 +79,10 @@ export default function RootNavigator() {
         <Stack.Screen name="ReferAndEarn" component={ReferAndEarnScreen} />
         <Stack.Screen name="Wallet" component={WalletScreen} />
         <Stack.Screen name="FavouriteDoctor" component={FavouriteDoctorScreen} />
+        <Stack.Screen name="TermsAndConditions" component={TermsAndConditionsScreen} />
+        <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+        <Stack.Screen name="Search" component={SearchScreen} />
+        <Stack.Screen name="Queue" component={QueueScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

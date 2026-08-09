@@ -1,393 +1,420 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather, MaterialIcons } from '@expo/vector-icons';
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Image,
+  TouchableOpacity,
+  ScrollView,
+  SafeAreaView,
+  StatusBar,
+} from 'react-native';
+import { Feather, MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
-import Reanimated, { useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, withSpring } from 'react-native-reanimated';
 import { supabase } from '../lib/supabase';
 
-const { width: screenWidth } = Dimensions.get('window');
+// All 19 Departments with icons
+const ALL_DEPARTMENTS = [
+  { id: '1', label: 'General Medicine', image: require('../../assets/icons/icon-1.png') },
+  { id: '2', label: 'Pediatrics', image: require('../../assets/icons/icon-2.png') },
+  { id: '3', label: 'Gynecology', image: require('../../assets/icons/icon-3.png') },
+  { id: '4', label: 'Orthopedics', image: require('../../assets/icons/icon-4.png') },
+  { id: '5', label: 'Dermatology (Skin)', image: require('../../assets/icons/icon-5.png') },
+  { id: '6', label: 'ENT', image: require('../../assets/icons/icon-6.png') },
+  { id: '7', label: 'Dental', image: require('../../assets/icons/icon-7.png') },
+  { id: '8', label: 'Cardiology', image: require('../../assets/icons/icon-8.png') },
+  { id: '9', label: 'Ophthalmology (Eye)', image: require('../../assets/icons/icon-9.png') },
+  { id: '10', label: 'Psychiatry / Mental Health', image: require('../../assets/icons/icon-10.png') },
+  { id: '11', label: 'Gastroenterology', image: require('../../assets/icons/icon-11.png') },
+  { id: '12', label: 'Urology', image: require('../../assets/icons/icon-12.png') },
+  { id: '13', label: 'Neurology', image: require('../../assets/icons/icon-13.png') },
+  { id: '14', label: 'Pulmonology (Chest & Lungs)', image: require('../../assets/icons/icon-14.png') },
+  { id: '15', label: 'Endocrinology (Diabetes)', image: require('../../assets/icons/icon-15.png') },
+  { id: '16', label: 'Physiotherapy', image: require('../../assets/icons/icon-16.png') },
+  { id: '17', label: 'Nephrology (Kidney)', image: require('../../assets/icons/icon-17.png') },
+  { id: '18', label: 'Oncology', image: require('../../assets/icons/icon-18.png') },
+  { id: '19', label: 'General Surgery', image: require('../../assets/icons/icon-19.png') },
+];
 
-// Helper function to get next 7 days
-const getNext7Days = () => {
-  const dates = [];
-  const today = new Date();
-  const monthNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const MALE_NAMES = [
+  'Dr. Rajesh Sharma', 'Dr. Vikramaditya Rao', 'Dr. Amitav Banerjee', 'Dr. Sanjay Kulkarni',
+  'Dr. Ramesh Iyer', 'Dr. Pradeep Varma', 'Dr. Arjun Mehta', 'Dr. Siddharth Malhotra',
+  'Dr. Manish Joshi', 'Dr. Deepak Deshmukh', 'Dr. Alok Verma', 'Dr. Rohan Nambiar',
+  'Dr. Suresh Hegde', 'Dr. Nikhil Kapoor', 'Dr. Abhinav Reddy', 'Dr. Harish Kumar'
+];
 
-  for (let i = 0; i < 7; i++) {
-    const nextDate = new Date(today);
-    nextDate.setDate(today.getDate() + i);
-    dates.push({
-      id: i.toString(),
-      dateNumber: nextDate.getDate().toString(),
-      month: monthNames[nextDate.getMonth()],
-      fullDate: nextDate.toISOString()
+const FEMALE_NAMES = [
+  'Dr. Priya Ananth', 'Dr. Ananya Roy', 'Dr. Sunita Deshpande', 'Dr. Meera Vasudevan',
+  'Dr. Kavita Radhakrishnan', 'Dr. Pooja Aggarwal', 'Dr. Ritu Choudhury', 'Dr. Sneha Patil',
+  'Dr. Radhika Menon', 'Dr. Neha Saxena', 'Dr. Divya Pillai', 'Dr. Shalini Mukherji',
+  'Dr. Priyanka Mittal', 'Dr. Swati Ghosh', 'Dr. Archana Kulkarni', 'Dr. Vandana Rao'
+];
+
+const HOSPITALS_LIST = [
+  'Manipal Hospital',
+  'Apollo Hospital',
+  'Fortis Healthcare',
+  'Aster CMI Hospital',
+  'Columbia Asia',
+  'St. John’s Hospital',
+  'Narayana Health',
+  'Sakra World Hospital',
+  'Cloudnine Hospital',
+  'Sparsh Hospital'
+];
+
+const generateDoctorsForCategory = (category) => {
+  const shortCategory = category.replace(/\s*\(.*?\)\s*/g, '');
+  const list = [];
+  const genders = ['male', 'female', 'male', 'female', 'male'];
+
+  for (let i = 0; i < 5; i++) {
+    const isMale = genders[i] === 'male';
+    const nameList = isMale ? MALE_NAMES : FEMALE_NAMES;
+
+    const hash = (category.length * 13 + i * 7) % nameList.length;
+    const hospHash = (category.length * 5 + i * 3) % HOSPITALS_LIST.length;
+
+    const name = nameList[hash];
+    const hospital = HOSPITALS_LIST[hospHash];
+    const expYears = 7 + ((i * 3 + category.length) % 12);
+    const fee = 500 + ((i * 150 + category.length * 25) % 650);
+    const rating = (4.7 + ((i * 2 + category.length) % 3) * 0.1).toFixed(1);
+
+    list.push({
+      id: `gen-${category.replace(/\s+/g, '')}-${i}`,
+      name: name,
+      category: category,
+      specialty: shortCategory,
+      hospital: hospital,
+      experience: `${expYears} Yrs Exp`,
+      price: `₹${fee}`,
+      rating: rating,
+      gender: isMale ? 'male' : 'female',
     });
   }
-  return dates;
-};
-
-// MOCK_DOCTORS array has been removed.
-
-const AnimatedDateBox = ({ item, isSelected, onPress, scrollX, index, screenWidth, styles }) => {
-  const itemWidth = 60;
-  const itemMargin = 12;
-  const itemPadding = 24;
-  const leftEdge = itemPadding + index * (itemWidth + itemMargin);
-  const rightEdge = leftEdge + itemWidth;
-
-  const animatedStyle = useAnimatedStyle(() => {
-    const value = scrollX.value;
-    const isFullyVisible = (leftEdge >= value) && (rightEdge <= value + screenWidth);
-
-    const scale = withSpring(isFullyVisible ? 1 : 0, {
-      damping: 12,
-      stiffness: 100,
-    });
-
-    return {
-      transform: [
-        {
-          scale: scale,
-        },
-      ],
-    };
-  });
-
-  return (
-    <Reanimated.View style={animatedStyle}>
-      <TouchableOpacity
-        style={[styles.dateBox, isSelected && styles.selectedDateBox]}
-        onPress={onPress}
-        activeOpacity={0.7}
-      >
-        <Text style={[styles.monthText, isSelected && styles.selectedDateText]}>{item.month}</Text>
-        <Text style={[styles.dateText, isSelected && styles.selectedDateText]}>{item.dateNumber}</Text>
-      </TouchableOpacity>
-    </Reanimated.View>
-  );
+  return list;
 };
 
 export default function CategoryScreen() {
   const navigation = useNavigation();
   const route = useRoute();
-  const categoryName = route.params?.category || 'Category';
-  const { theme } = useTheme();
-  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const initialCategory = route.params?.category || ALL_DEPARTMENTS[0].label;
+  const { isDarkMode } = useTheme();
 
-  const [dates, setDates] = useState([]);
-  const [selectedDateId, setSelectedDateId] = useState('0');
-  const [doctors, setDoctors] = useState([]);
-
-  const categoryScrollX = useSharedValue(0);
-  const categoryScrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      categoryScrollX.value = event.contentOffset.x;
-    },
-  });
-
-  useEffect(() => {
-    setDates(getNext7Days());
-    fetchDoctors();
-  }, [categoryName]);
-
-  const fetchDoctors = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('doctors')
-        .select('*');
-      
-      if (error) throw error;
-      if (data) {
-        const mappedDoctors = data.map(doc => ({
-          ...doc,
-          id: doc.id,
-          name: doc.name,
-          category: doc.department || doc.specialization,
-          image: doc.profile_pic_url,
-          avatar: doc.profile_pic_url,
-          specialty: doc.qualification ? `${doc.qualification} ${doc.specialization}` : doc.specialization,
-          hospital: doc.hospital_name,
-          price: `₹${doc.consulting_fee}`,
-          rating: '4.8',
-        }));
-        
-        const filtered = mappedDoctors.filter(doc => {
-          const cat = doc.category?.toLowerCase() || '';
-          const sel = categoryName.toLowerCase();
-          return cat.includes(sel) || sel.includes(cat) || (cat.length >= 5 && sel.startsWith(cat.substring(0, 5)));
-        });
-        
-        setDoctors(filtered);
-      }
-    } catch (e) {
-      console.log('Error fetching doctors:', e);
-    }
-  };
-
-  const renderDateItem = (item) => {
-    const isSelected = item.id === selectedDateId;
-    return (
-      <TouchableOpacity 
-        key={item.id}
-        style={[styles.dateBox, isSelected && styles.selectedDateBox]} 
-        onPress={() => setSelectedDateId(item.id)}
-        activeOpacity={0.7}
-      >
-        <Text style={[styles.monthText, isSelected && styles.selectedDateText]}>{item.month}</Text>
-        <Text style={[styles.dateText, isSelected && styles.selectedDateText]}>{item.dateNumber}</Text>
-      </TouchableOpacity>
-    );
-  };
-
-  const renderDoctorItem = (item) => (
-    <TouchableOpacity 
-      key={item.id}
-      activeOpacity={0.9} 
-      onPress={() => navigation.navigate('DoctorDetails', { doctor: item, category: categoryName })}
-    >
-      <View style={styles.doctorCard}>
-        
-        {/* Top Row: Avatar, Name/Info, Rating */}
-        <View style={styles.cardTopRow}>
-          <Image source={{ uri: item.avatar }} style={styles.doctorAvatar} />
-          <View style={styles.doctorInfo}>
-            <Text style={styles.doctorName}>{item.name}</Text>
-            <Text style={styles.doctorSpecialty}>{item.specialty}</Text>
-            <Text style={styles.doctorHospital}>{item.hospital}</Text>
-          </View>
-          <View style={styles.ratingBadge}>
-            <MaterialIcons name="star" size={16} color="#F5B041" />
-            <Text style={styles.ratingText}>{item.rating}</Text>
-          </View>
-        </View>
-
-        {/* Bottom Row: Price and Action Buttons */}
-        <View style={styles.cardBottomRow}>
-          <View>
-            <Text style={styles.priceText}>{item.price}</Text>
-            <Text style={styles.perSessionText}>Per session</Text>
-          </View>
-          <View style={styles.actionButtonsContainer}>
-            <TouchableOpacity style={styles.circleActionBtn}>
-              <Feather name="heart" size={20} color={theme.icon} />
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.circleActionBtn, { marginLeft: 10 }]}>
-              <Feather name="arrow-up-right" size={20} color={theme.icon} />
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    </TouchableOpacity>
+  const [selectedCategory, setSelectedCategory] = useState(
+    initialCategory === 'All' ? ALL_DEPARTMENTS[0].label : initialCategory
   );
+  const doctors = generateDoctorsForCategory(selectedCategory);
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Header */}
+    <SafeAreaView style={[styles.container, { backgroundColor: isDarkMode ? '#121212' : '#FFFFFF' }]}>
+      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
+
+      {/* Header with Back Button */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
-          <Feather name="chevron-left" size={24} color={theme.icon} />
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Feather name="chevron-left" size={24} color={isDarkMode ? '#FFF' : '#121212'} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{categoryName}</Text>
-        <TouchableOpacity style={styles.iconButton}>
-          <Feather name="search" size={20} color={theme.icon} />
+        <Text style={[styles.headerTitle, { color: isDarkMode ? '#FFF' : '#121212' }]}>
+          Departments
+        </Text>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.navigate('Search')}>
+          <Feather name="search" size={20} color={isDarkMode ? '#FFF' : '#121212'} />
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Date Selector */}
-        <View style={styles.dateSection}>
-          <Reanimated.ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.dateListContainer}
-            onScroll={categoryScrollHandler}
-            scrollEventThrottle={16}
-            snapToInterval={72}
-            decelerationRate="fast"
-            snapToAlignment="start"
-          >
-            {dates.map((date, index) => (
-              <AnimatedDateBox
-                key={date.id}
-                item={date}
-                isSelected={date.id === selectedDateId}
-                onPress={() => setSelectedDateId(date.id)}
-                scrollX={categoryScrollX}
-                index={index}
-                screenWidth={screenWidth}
-                styles={styles}
-              />
-            ))}
-          </Reanimated.ScrollView>
+      {/* MAIN SPLIT LAYOUT: 20% SCROLLABLE LEFT SIDEBAR + 80% SCROLLABLE RIGHT CONTENT */}
+      <View style={styles.mainLayoutRow}>
+        {/* LEFT SIDEBAR (20% WIDTH, VERTICAL SCROLLABLE) */}
+        <View style={[styles.sidebarWrapper, { backgroundColor: isDarkMode ? '#1E1E1E' : '#F8FAFC' }]}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sidebarScrollContent}>
+            {ALL_DEPARTMENTS.map((cat) => {
+              const isSelected = selectedCategory === cat.label;
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[
+                    styles.sidebarItem,
+                    isSelected && [styles.sidebarItemSelected, { backgroundColor: isDarkMode ? '#2A2A2A' : '#FFFFFF' }],
+                  ]}
+                  onPress={() => setSelectedCategory(cat.label)}
+                  activeOpacity={0.8}
+                >
+                  {isSelected && <View style={styles.activeIndicatorLine} />}
+                  <View style={styles.sidebarIconBox}>
+                    <Image source={cat.image} style={styles.sidebarIconImage} resizeMode="contain" />
+                  </View>
+                  <Text
+                    style={[
+                      styles.sidebarItemText,
+                      { color: isSelected ? '#FF3D00' : isDarkMode ? '#CCCCCC' : '#444444' },
+                      isSelected && { fontWeight: '700' },
+                    ]}
+                    numberOfLines={2}
+                  >
+                    {cat.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
-        {/* Doctor List */}
-        <View style={styles.doctorListSection}>
-          {doctors.map(doc => renderDoctorItem(doc))}
+        {/* RIGHT CONTENT SECTION (80% WIDTH, SCROLLABLE DOCTORS LIST) */}
+        <View style={styles.rightContentWrapper}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.rightScrollContent}>
+            <View style={styles.rightContentHeader}>
+              <Text style={[styles.rightContentTitle, { color: isDarkMode ? '#FFF' : '#121212' }]}>
+                {selectedCategory}
+              </Text>
+              <Text style={styles.rightContentSub}>
+                {doctors.length} specialists available
+              </Text>
+            </View>
+
+            {doctors.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.featuredDoctorCardVertical}
+                onPress={() => navigation.navigate('DoctorDetails', { doctor: item, category: selectedCategory })}
+                activeOpacity={0.85}
+              >
+                {/* Top Row: Name, Dept & Hospital, Exp on Top Left; Rating on Top Right */}
+                <View style={styles.docCardTopRow}>
+                  <View style={styles.docCardInfoLeft}>
+                    <Text style={styles.docCardName} numberOfLines={1}>{item.name}</Text>
+                    <Text style={styles.docCardDeptHospital} numberOfLines={1}>
+                      {item.specialty} <Text style={styles.docDot}>•</Text> {item.hospital}
+                    </Text>
+                    <Text style={styles.docCardExp}>{item.experience}</Text>
+                  </View>
+
+                  <View style={styles.docCardRatingBadge}>
+                    <Ionicons name="star" size={12} color="#FFC107" />
+                    <Text style={styles.docCardRatingText}>{item.rating}</Text>
+                  </View>
+                </View>
+
+                {/* Bottom Row: Join Queue CTA on Bottom Left; Male/Female Doctor Illustration Sticked to Bottom Right */}
+                <View style={styles.docCardBottomRow}>
+                  <TouchableOpacity
+                    style={styles.docCardJoinQueueBtn}
+                    onPress={() => navigation.navigate('DoctorDetails', { doctor: item, category: selectedCategory })}
+                  >
+                    <Text style={styles.docCardJoinQueueBtnText}>Join Queue</Text>
+                  </TouchableOpacity>
+
+                  <Image
+                    source={item.gender === 'female' ? require('../../assets/female-doc.png') : require('../../assets/male-doc.png')}
+                    style={styles.docCardBottomRightImage}
+                    resizeMode="contain"
+                  />
+                </View>
+              </TouchableOpacity>
+            ))}
+
+            <View style={{ height: 60 }} />
+          </ScrollView>
         </View>
-        
-        {/* Bottom padding */}
-        <View style={{ height: 40 }} />
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
 
-const makeStyles = (theme) => StyleSheet.create({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.background,
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
-    marginTop: 10,
-    marginBottom: 20,
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2F6',
   },
-  iconButton: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: theme.surface,
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F5F7FA',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: theme.cardShadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 10,
-    elevation: 2,
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: theme.text,
+    fontSize: 18,
+    fontWeight: '800',
   },
-  dateSection: {
-    marginBottom: 20,
+  mainLayoutRow: {
+    flex: 1,
+    flexDirection: 'row',
   },
-  dateListContainer: {
-    paddingHorizontal: 24,
+
+  /* LEFT SIDEBAR (20% WIDTH) */
+  sidebarWrapper: {
+    width: '20%',
+    borderRightWidth: 1,
+    borderRightColor: '#EEF2F6',
   },
-  dateBox: {
-    width: 60,
-    height: 100,
-    borderRadius: 30,
-    backgroundColor: theme.surface,
+  sidebarScrollContent: {
+    paddingVertical: 6,
+  },
+  sidebarItem: {
+    width: '100%',
+    paddingVertical: 10,
+    paddingHorizontal: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(0, 0, 0, 0.03)',
+  },
+  sidebarItemSelected: {
+    backgroundColor: '#FFFFFF',
+  },
+  activeIndicatorLine: {
+    position: 'absolute',
+    left: 0,
+    top: 6,
+    bottom: 6,
+    width: 3,
+    backgroundColor: '#FF3D00',
+    borderTopRightRadius: 2,
+    borderBottomRightRadius: 2,
+  },
+  sidebarIconBox: {
+    width: 46,
+    height: 46,
+    borderRadius: 10,
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
-    shadowColor: theme.cardShadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 10,
-    elevation: 2,
+    marginBottom: 4,
   },
-  selectedDateBox: {
-    backgroundColor: theme.primary,
+  sidebarIconImage: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
   },
-  monthText: {
-    fontSize: 14,
+  sidebarItemText: {
+    fontSize: 9,
     fontWeight: '500',
-    color: theme.textSecondary,
-    marginBottom: 8,
+    textAlign: 'center',
+    lineHeight: 11,
   },
-  dateText: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: theme.text,
-  },
-  selectedDateText: {
-    color: theme.primaryText,
-  },
-  doctorListSection: {
-    paddingHorizontal: 24,
-  },
-  doctorCard: {
-    backgroundColor: theme.surface,
-    borderRadius: 24,
-    padding: 20,
-    marginBottom: 16,
-    shadowColor: theme.cardShadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 1,
-    shadowRadius: 15,
-    elevation: 3,
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 20,
-  },
-  doctorAvatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: theme.iconBackground,
-  },
-  doctorInfo: {
+
+  /* RIGHT CONTENT SECTION (80% WIDTH) */
+  rightContentWrapper: {
+    width: '80%',
     flex: 1,
-    marginLeft: 16,
-    marginRight: 8,
+    backgroundColor: '#FFFFFF',
   },
-  doctorName: {
-    fontSize: 18,
+  rightScrollContent: {
+    padding: 14,
+  },
+  rightContentHeader: {
+    marginBottom: 14,
+  },
+  rightContentTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  rightContentSub: {
+    fontSize: 11,
+    color: '#777777',
+    marginTop: 2,
+  },
+
+  /* EXACT DOCTOR CARD REPLICATED FROM HOME SCREEN */
+  featuredDoctorCardVertical: {
+    width: '100%',
+    height: 136,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 14,
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#E2EEFA',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+    position: 'relative',
+    overflow: 'hidden',
+    marginBottom: 12,
+  },
+  docCardTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  docCardInfoLeft: {
+    flex: 1,
+    marginRight: 6,
+  },
+  docCardName: {
+    fontSize: 14,
     fontWeight: '600',
-    color: theme.text,
-    marginBottom: 2,
+    color: '#121212',
   },
-  doctorSpecialty: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: theme.textSecondary,
-    marginBottom: 2,
-  },
-  doctorHospital: {
-    fontSize: 12,
+  docCardDeptHospital: {
+    fontSize: 10,
     fontWeight: '500',
-    color: theme.text,
+    color: '#FF3D00',
+    marginTop: 2,
   },
-  ratingBadge: {
+  docDot: {
+    color: '#999999',
+    fontWeight: '400',
+  },
+  docCardExp: {
+    fontSize: 10,
+    color: '#777777',
+    marginTop: 2,
+  },
+  docCardRatingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.iconBackground,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
+    backgroundColor: '#FFF9E6',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    gap: 3,
   },
-  ratingText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: theme.text,
-    marginLeft: 4,
+  docCardRatingText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#D4AC0D',
   },
-  cardBottomRow: {
+  docCardBottomRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
+    marginTop: 8,
   },
-  priceText: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: theme.text,
-  },
-  perSessionText: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: theme.textTertiary,
-  },
-  actionButtonsContainer: {
-    flexDirection: 'row',
-  },
-  circleActionBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: theme.iconBackground,
+  docCardJoinQueueBtn: {
+    height: 32,
+    paddingHorizontal: 14,
+    backgroundColor: '#FFF0EC',
+    borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#FFE0D8',
+  },
+  docCardJoinQueueBtnText: {
+    color: '#FF3D00',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  docCardBottomRightImage: {
+    width: 75,
+    height: 75,
+    position: 'absolute',
+    bottom: -14,
+    right: -14,
   },
 });

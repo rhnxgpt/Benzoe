@@ -13,9 +13,9 @@ export default function ProfileScreen() {
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
   const [loading, setLoading] = useState(true);
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [firstName, setFirstName] = useState('Rohan');
+  const [lastName, setLastName] = useState('Gupta');
+  const [phone, setPhone] = useState('+91 98765 43210');
 
   useEffect(() => {
     if (isFocused) {
@@ -25,21 +25,28 @@ export default function ProfileScreen() {
 
   const fetchProfile = async () => {
     try {
+      await AuthStore.init();
+      const storedName = AuthStore.getItem('user_name') || 'Rohan Gupta';
+      const storedPhone = AuthStore.getItem('user_phone') || '+91 98765 43210';
+
+      const parts = storedName.trim().split(' ');
+      setFirstName(parts[0] || 'Rohan');
+      setLastName(parts.slice(1).join(' ') || 'Gupta');
+      setPhone(storedPhone);
+
       const userId = AuthStore.getItem('user_id');
-      if (!userId) throw new Error('No user found');
+      if (userId) {
+        const { data } = await supabase
+          .from('app_users')
+          .select('*')
+          .eq('id', userId)
+          .single();
 
-      const { data, error } = await supabase
-        .from('app_users')
-        .select('*')
-        .eq('id', userId)
-        .single();
-
-      if (error) throw error;
-
-      if (data) {
-        setFirstName(data.first_name || '');
-        setLastName(data.last_name || '');
-        setPhone(data.phone || '');
+        if (data && (data.first_name || data.name)) {
+          setFirstName(data.first_name || data.name || parts[0]);
+          setLastName(data.last_name || parts.slice(1).join(' '));
+          if (data.phone) setPhone(data.phone);
+        }
       }
     } catch (error) {
       console.log('Error fetching profile', error);

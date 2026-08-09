@@ -1,1752 +1,1433 @@
-import { Feather, FontAwesome, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Animated, DeviceEventEmitter, Dimensions, Image, LayoutAnimation, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Image,
+  Dimensions,
+  FlatList,
+  StatusBar,
+  Animated,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import ErrorBoundary from '../components/ErrorBoundary';
+import { Feather, MaterialCommunityIcons, FontAwesome5, Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
-import { AuthStore, supabase } from '../lib/supabase';
+import { useBooking } from '../context/BookingContext';
+import { AuthStore } from '../lib/supabase';
+import * as Location from 'expo-location';
 
-const { width, height } = Dimensions.get('window');
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-import { BlurView } from 'expo-blur';
-import { Image as ExpoImage } from 'expo-image';
-import Reanimated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+// 4 department cards per row
+const CATEGORY_CARD_WIDTH = (SCREEN_WIDTH - 32 - 30) / 4;
 
-const categories = [
-  { id: '1', label: 'Physician', icon: 'stethoscope' },
-  { id: '2', label: 'Cardiologist', icon: 'heart-outline' },
-  { id: '3', label: 'Dentist', icon: 'tooth-outline' },
-  { id: '4', label: 'Pediatrician', icon: 'baby-face-outline' },
-  { id: '5', label: 'Gynecologist', icon: 'gender-female' },
-  { id: '6', label: 'Dermatologist', icon: 'face-woman-outline' },
-  { id: '7', label: 'Orthopedic', icon: 'bone' },
-  { id: '8', label: 'Ophthalmologist', icon: 'eye-outline' },
-  { id: '9', label: 'ENT Specialist', icon: 'ear-hearing' },
-  { id: '10', label: 'Psychiatrist', icon: 'brain' },
-  { id: '11', label: 'More', icon: 'dots-horizontal' },
+
+
+// All 19 Departments with tailored vibrant background tints
+const ALL_DEPARTMENTS = [
+  { id: '1', label: 'General Medicine', image: require('../../assets/icons/icon-1.png'), bgColor: '#FFF5F2' },
+  { id: '2', label: 'Pediatrics', image: require('../../assets/icons/icon-2.png'), bgColor: '#F0F7FF' },
+  { id: '3', label: 'Gynecology', image: require('../../assets/icons/icon-3.png'), bgColor: '#FFF0F6' },
+  { id: '4', label: 'Orthopedics', image: require('../../assets/icons/icon-4.png'), bgColor: '#F2FAF4' },
+  { id: '5', label: 'Dermatology (Skin)', image: require('../../assets/icons/icon-5.png'), bgColor: '#FDF4FF' },
+  { id: '6', label: 'ENT', image: require('../../assets/icons/icon-6.png'), bgColor: '#FFFBEB' },
+  { id: '7', label: 'Dental', image: require('../../assets/icons/icon-7.png'), bgColor: '#EBFBFF' },
+  { id: '8', label: 'Cardiology', image: require('../../assets/icons/icon-8.png'), bgColor: '#FFF0F0' },
+  { id: '9', label: 'Ophthalmology (Eye)', image: require('../../assets/icons/icon-9.png'), bgColor: '#F5F3FF' },
+  { id: '10', label: 'Psychiatry / Mental Health', image: require('../../assets/icons/icon-10.png'), bgColor: '#EEF2FF' },
+  { id: '11', label: 'Gastroenterology', image: require('../../assets/icons/icon-11.png'), bgColor: '#FFF8F0' },
+  { id: '12', label: 'Urology', image: require('../../assets/icons/icon-12.png'), bgColor: '#F0FDFA' },
+  { id: '13', label: 'Neurology', image: require('../../assets/icons/icon-13.png'), bgColor: '#FAF5FF' },
+  { id: '14', label: 'Pulmonology (Chest & Lungs)', image: require('../../assets/icons/icon-14.png'), bgColor: '#F0FDF4' },
+  { id: '15', label: 'Endocrinology (Diabetes)', image: require('../../assets/icons/icon-15.png'), bgColor: '#FFF7ED' },
+  { id: '16', label: 'Physiotherapy', image: require('../../assets/icons/icon-16.png'), bgColor: '#F0F9FF' },
+  { id: '17', label: 'Nephrology (Kidney)', image: require('../../assets/icons/icon-17.png'), bgColor: '#FFF1F2' },
+  { id: '18', label: 'Oncology', image: require('../../assets/icons/icon-18.png'), bgColor: '#FAF5FF' },
+  { id: '19', label: 'General Surgery', image: require('../../assets/icons/icon-19.png'), bgColor: '#F4F4F5' },
 ];
 
-const banners = [
-  { id: '1', title: 'Consult Top Doctors Online', subtitle: 'Get expert advice from top verified medical specialists.', discount: 'Up to 50% Off', image: require('../../assets/bnrimg1.png') },
-  { id: '2', title: 'Full Body Health Checkup', subtitle: 'Book certified tests at home and get accurate reports.', discount: 'Starts at $99', image: require('../../assets/bnrimg2.png') },
-  { id: '3', title: 'Order Medicines Instantly', subtitle: 'Doorstep delivery for all prescription and OTC healthcare needs.', discount: 'Flat 15% Off', image: require('../../assets/bnrimg3.png') },
-  { id: '4', title: 'Quick Lab Diagnostics', subtitle: 'Hassle-free samples collections from your home or office.', discount: 'Free Sample Pickup', image: require('../../assets/bnrimg4.png') },
+// Top Featured Doctors
+const FEATURED_DOCTORS = [
+  {
+    id: 'd1',
+    name: 'Dr. Sarah Jenkins',
+    specialty: 'Cardiology',
+    hospital: 'St. Jude Hospital',
+    experience: '12 yrs exp',
+    rating: '4.9',
+    gender: 'female',
+    image: require('../../assets/female-doc.png'),
+  },
+  {
+    id: 'd2',
+    name: 'Dr. Marcus Vance',
+    specialty: 'Dermatology',
+    hospital: 'Apex Skin Care',
+    experience: '9 yrs exp',
+    rating: '4.8',
+    gender: 'male',
+    image: require('../../assets/male-doc.png'),
+  },
+  {
+    id: 'd3',
+    name: 'Dr. Rajesh Sharma',
+    specialty: 'Pediatrics',
+    hospital: 'City Care Hospital',
+    experience: '15 yrs exp',
+    rating: '5.0',
+    gender: 'male',
+    image: require('../../assets/male-doc.png'),
+  },
 ];
 
-// We will use state to store fetched doctors instead of hardcoded arrays
-// MOCK_DOCTORS_FOR_POPUP and nearbyDoctors are removed from here.
-
-
-
-const GlassWrapper = ({ children, style, isDarkMode, onPress, activeOpacity, touchable = false }) => {
-  if (isDarkMode) {
-    if (touchable) {
-      return (
-        <TouchableOpacity style={style} onPress={onPress} activeOpacity={activeOpacity}>
-          {children}
-        </TouchableOpacity>
-      );
-    }
-    return <View style={style}>{children}</View>;
-  }
-
-  const flatStyle = StyleSheet.flatten(style) || {};
-
-  const glassStyle = {
-    ...flatStyle,
-    backgroundColor: 'rgba(255, 255, 255, 0.5)',
-    borderColor: flatStyle.borderColor || 'rgba(255, 255, 255, 0.4)',
-    borderWidth: flatStyle.borderWidth ?? 1,
-    overflow: 'hidden',
-  };
-
-  if (touchable) {
-    return (
-      <TouchableOpacity style={glassStyle} onPress={onPress} activeOpacity={activeOpacity || 0.7}>
-        <BlurView intensity={10} tint="light" style={StyleSheet.absoluteFill} />
-        {children}
-      </TouchableOpacity>
-    );
-  }
-
-  return (
-    <View style={glassStyle}>
-      <BlurView intensity={10} tint="light" style={StyleSheet.absoluteFill} />
-      {children}
-    </View>
-  );
-};
-
-const AnimatedDateBox = ({ item, isSelected, onPress, scrollX, index, screenWidth, isDarkMode, styles }) => {
-  const itemWidth = 60;
-  const itemMargin = 12;
-  const itemPadding = 24;
-  const leftEdge = itemPadding + index * (itemWidth + itemMargin);
-  const rightEdge = leftEdge + itemWidth;
-
-  const animatedStyle = useAnimatedStyle(() => {
-    const value = scrollX.value;
-    const isFullyVisible = (leftEdge >= value) && (rightEdge <= value + screenWidth);
-
-    const scale = withSpring(isFullyVisible ? 1 : 0, {
-      damping: 12,
-      stiffness: 100,
-    });
-
-    return {
-      transform: [
-        {
-          scale: scale,
-        },
-      ],
-    };
-  });
-
-  return (
-    <Reanimated.View style={animatedStyle}>
-      <TouchableOpacity
-        style={[styles.glassDateBox, isSelected && styles.glassDateBoxActive]}
-        onPress={onPress}
-        activeOpacity={0.8}
-      >
-        <BlurView intensity={isDarkMode ? 25 : 10} tint={isDarkMode ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-        <Text style={[styles.glassDateMonth, isSelected && styles.glassDateTextActive]}>{item.month}</Text>
-        <Text style={[styles.glassDateNumber, isSelected && styles.glassDateTextActive]}>{item.dateNumber}</Text>
-      </TouchableOpacity>
-    </Reanimated.View>
-  );
-};
-
-const AnimatedCategoryItem = ({ icon, label, theme, styles, navigation, onPress, isDarkMode, scrollX, index, screenWidth }) => {
-  const itemWidth = 80;
-  const itemMargin = 16;
-  const itemPadding = 24; // paddingHorizontal of horizontalScroll
-  const leftEdge = itemPadding + index * (itemWidth + itemMargin);
-  const rightEdge = leftEdge + itemWidth;
-
-  const animatedStyle = useAnimatedStyle(() => {
-    const value = scrollX.value;
-    const isFullyVisible = (leftEdge >= value) && (rightEdge <= value + screenWidth);
-
-    const scale = withSpring(isFullyVisible ? 1 : 0, {
-      damping: 12,
-      stiffness: 100,
-    });
-
-    return {
-      transform: [
-        {
-          scale: scale,
-        },
-      ],
-    };
-  });
-
-  return (
-    <Reanimated.View style={animatedStyle}>
-      <View style={[styles.categoryItem, { width: itemWidth, marginRight: itemMargin }]}>
-        <GlassWrapper
-          style={styles.categoryIconContainer}
-          isDarkMode={isDarkMode}
-          touchable={true}
-          onPress={onPress || (() => navigation.navigate('Category', { category: label }))}
-        >
-          <MaterialCommunityIcons name={icon} size={28} color={theme.icon} />
-        </GlassWrapper>
-        <Text style={styles.categoryLabel} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
-      </View>
-    </Reanimated.View>
-  );
-};
-
-const AnimatedBannerCard = ({ item, scrollX, index, screenWidth, isDarkMode, styles }) => {
-  const itemWidth = screenWidth - 48; // Full width minus double padding
-  const itemMargin = 16;
-  const itemPadding = 24;
-  const leftEdge = itemPadding + index * (itemWidth + itemMargin);
-
-  const animatedStyle = useAnimatedStyle(() => {
-    const value = scrollX.value;
-    const itemCenter = leftEdge + itemWidth / 2;
-    const viewportCenter = value + screenWidth / 2;
-
-    const dist = Math.abs(itemCenter - viewportCenter);
-    const isCentered = dist < (itemWidth + itemMargin) / 2;
-
-    const scale = withSpring(isCentered ? 1 : 0.85, {
-      damping: 18,
-      stiffness: 90,
-    });
-
-    return {
-      transform: [
-        {
-          scale: scale,
-        },
-      ],
-    };
-  });
-
-  return (
-    <Reanimated.View style={[{ width: itemWidth, marginRight: itemMargin }, animatedStyle]}>
-      <GlassWrapper style={styles.bannerCard} isDarkMode={isDarkMode}>
-        <View style={styles.bannerHeader}>
-          <View style={styles.bannerTag}>
-            <Text style={styles.bannerTagText}>{item.discount}</Text>
-          </View>
-          <Text style={styles.bannerTitle}>{item.title}</Text>
-          <Text style={styles.bannerSubtitle}>{item.subtitle}</Text>
-        </View>
-        <TouchableOpacity style={styles.bannerBtn} activeOpacity={0.8}>
-          <Text style={styles.bannerBtnText}>Check Now</Text>
-          <Feather name="arrow-right" size={16} color="#000" />
-        </TouchableOpacity>
-        {item.image && (
-          <Image source={item.image} style={styles.bannerImageStyle} resizeMode="contain" />
-        )}
-      </GlassWrapper>
-    </Reanimated.View>
-  );
-};
-
-const AnimatedDoctorCard = ({ item, scrollX, index, screenWidth, isDarkMode, styles, theme, navigation }) => {
-  const itemWidth = screenWidth - 48; // Full width minus double padding
-  const itemMargin = 16;
-  const itemPadding = 24;
-  const leftEdge = itemPadding + index * (itemWidth + itemMargin);
-
-  const animatedStyle = useAnimatedStyle(() => {
-    const value = scrollX.value;
-    const itemCenter = leftEdge + itemWidth / 2;
-    const viewportCenter = value + screenWidth / 2;
-
-    const dist = Math.abs(itemCenter - viewportCenter);
-    const isCentered = dist < (itemWidth + itemMargin) / 2;
-
-    const scale = withSpring(isCentered ? 1 : 0.85, {
-      damping: 18,
-      stiffness: 90,
-    });
-
-    return {
-      transform: [
-        {
-          scale: scale,
-        },
-      ],
-    };
-  });
-
-  return (
-    <Reanimated.View style={[{ width: itemWidth, marginRight: itemMargin }, animatedStyle]}>
-      <GlassWrapper
-        style={styles.doctorCardNew}
-        isDarkMode={isDarkMode}
-        touchable={true}
-        onPress={() => navigation.navigate('DoctorDetails', { doctor: item })}
-      >
-        <View style={styles.doctorCardTop}>
-          <Image source={{ uri: item.image }} style={styles.doctorAvatarNew} />
-          <View style={styles.doctorInfoNew}>
-            <Text style={styles.doctorNameNew}>{item.name}</Text>
-            <Text style={styles.doctorCategoryNew}>{item.category}</Text>
-            <View style={styles.doctorRatingRowNew}>
-              <FontAwesome name="star" size={14} color="#FFD700" />
-              <Text style={styles.doctorRatingTextNew}>{item.rating}</Text>
-            </View>
-          </View>
-        </View>
-        <View style={styles.doctorCardBottom}>
-          <View>
-            <Text style={styles.doctorPriceNew}>{item.price}</Text>
-            <Text style={styles.doctorPriceSub}>Per session</Text>
-          </View>
-          <TouchableOpacity style={styles.doctorVisitBtn} onPress={() => navigation.navigate('DoctorDetails', { doctor: item })}>
-            <Text style={styles.doctorVisitText}>Book Appointment</Text>
-            <Feather name="arrow-up-right" size={16} color="#FFF" />
-          </TouchableOpacity>
-        </View>
-      </GlassWrapper>
-    </Reanimated.View>
-  );
-};
-
-const homeTabs = [
-  { id: '1', title: 'Book Appointment', icon: 'calendar', color: '#208AEF' },
-  { id: '2', title: 'Video Consult', icon: 'video', color: '#4CAF50' },
-  { id: '3', title: 'Medicines', icon: 'shopping-bag', color: '#FF9800' },
-  { id: '4', title: 'Lab Tests', icon: 'activity', color: '#E91E63' },
+// 3.7 Lab Tests & Health Packages (Blinkit Price-Forward Style)
+const LAB_TEST_PACKAGES = [
+  {
+    id: 'l1',
+    title: 'Full Body Health Checkup',
+    subtitle: '84 Essential Tests Included',
+    price: '₹999',
+    originalPrice: '₹1,999',
+    discountTag: '50% OFF',
+    image: 'https://images.unsplash.com/photo-1579154204601-01588f351e67?w=400&q=80',
+  },
+  {
+    id: 'l2',
+    title: 'Diabetes Screening Panel',
+    subtitle: 'HbA1c, Fasting Sugar & Lipid',
+    price: '₹499',
+    originalPrice: '₹899',
+    discountTag: '44% OFF',
+    image: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=400&q=80',
+  },
+  {
+    id: 'l3',
+    title: 'Thyroid Profile (T3, T4, TSH)',
+    subtitle: 'Hormone Balance Check',
+    price: '₹399',
+    originalPrice: '₹700',
+    discountTag: '43% OFF',
+    image: 'https://images.unsplash.com/photo-1584017911766-d451b3d0e843?w=400&q=80',
+  },
+  {
+    id: 'l4',
+    title: 'Vitamin Deficiency Panel',
+    subtitle: 'Vitamin D3 & B12 Levels',
+    price: '₹699',
+    originalPrice: '₹1,299',
+    discountTag: '46% OFF',
+    image: 'https://images.unsplash.com/photo-1550572017-edd951aa8f72?w=400&q=80',
+  },
+  {
+    id: 'l5',
+    title: 'Women Health Package',
+    subtitle: 'Comprehensive Care & CBC',
+    price: '₹1,299',
+    originalPrice: '₹2,499',
+    discountTag: '48% OFF',
+    image: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=400&q=80',
+  },
 ];
 
-function HomeScreen() {
+export default function HomeScreen() {
   const navigation = useNavigation();
   const { theme, isDarkMode } = useTheme();
-  const styles = useMemo(() => makeStyles(theme, isDarkMode), [theme, isDarkMode]);
-  const [userName, setUserName] = useState('');
-  const [locationText, setLocationText] = useState('Loading location...');
-  const [savedAddresses, setSavedAddresses] = useState([]);
-  const [doctors, setDoctors] = useState([]);
-  const [isLocationModalVisible, setLocationModalVisible] = useState(false);
-  const sheetHeight = React.useRef(new Animated.Value(height * 0.45)).current;
-  const modalTranslateY = React.useRef(new Animated.Value(height)).current;
-  const modalOpacity = React.useRef(new Animated.Value(0)).current;
-  const isExpanded = React.useRef(false);
+  const { activeBooking } = useBooking();
 
-  // Category Modal States & Animated Values
-  const [isCategoryModalVisible, setCategoryModalVisible] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState('');
-  const [selectedDateId, setSelectedDateId] = useState('0');
-  const categoryModalTranslateY = React.useRef(new Animated.Value(height)).current;
-  const categoryModalOpacity = React.useRef(new Animated.Value(0)).current;
-
-  const categoryScrollX = useSharedValue(0);
-  const categoryScrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      categoryScrollX.value = event.contentOffset.x;
-    },
-  });
-
-  const mainCategoriesScrollX = useSharedValue(0);
-  const mainCategoriesScrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      mainCategoriesScrollX.value = event.contentOffset.x;
-    },
-  });
-
-  const bannersScrollX = useSharedValue(0);
-  const bannersScrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      bannersScrollX.value = event.contentOffset.x;
-    },
-  });
-
-  const doctorsScrollX = useSharedValue(0);
-  const doctorsScrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      doctorsScrollX.value = event.contentOffset.x;
-    },
-  });
-
-  const bannersRef = React.useRef(null);
-  const activeBannerIndex = React.useRef(1);
-  const autoScrollTimer = React.useRef(null);
-
-  const infiniteBanners = useMemo(() => {
-    if (banners.length === 0) return [];
-    return [banners[banners.length - 1], ...banners, banners[0]];
-  }, []);
-
-  const startAutoScroll = () => {
-    stopAutoScroll();
-    autoScrollTimer.current = setInterval(() => {
-      const nextIndex = activeBannerIndex.current + 1;
-      const itemWidthWithSpacing = width - 32;
-      bannersRef.current?.scrollTo({
-        x: nextIndex * itemWidthWithSpacing,
-        animated: true,
-      });
-      activeBannerIndex.current = nextIndex;
-    }, 7000);
-  };
-
-  const stopAutoScroll = () => {
-    if (autoScrollTimer.current) {
-      clearInterval(autoScrollTimer.current);
-    }
-  };
-
-  const handleBannersMomentumScrollEnd = (event) => {
-    const offsetX = event.nativeEvent.contentOffset.x;
-    const itemWidthWithSpacing = width - 32;
-    const originalLength = banners.length;
-
-    let index = Math.round(offsetX / itemWidthWithSpacing);
-
-    if (offsetX < 10) {
-      bannersRef.current?.scrollTo({ x: originalLength * itemWidthWithSpacing, animated: false });
-      bannersScrollX.value = originalLength * itemWidthWithSpacing;
-      index = originalLength;
-    } else if (offsetX > (originalLength + 0.5) * itemWidthWithSpacing) {
-      bannersRef.current?.scrollTo({ x: 1 * itemWidthWithSpacing, animated: false });
-      bannersScrollX.value = 1 * itemWidthWithSpacing;
-      index = 1;
-    }
-
-    activeBannerIndex.current = index;
-    // Restart timer
-    startAutoScroll();
-  };
-
-  // Search transition values
-  const searchIconScale = React.useRef(new Animated.Value(0)).current;
-  const searchBarHeight = React.useRef(new Animated.Value(56)).current;
-  const searchBarMargin = React.useRef(new Animated.Value(24)).current;
-  const searchBarOpacity = React.useRef(new Animated.Value(1)).current;
-  const [showHeaderSearchIcon, setShowHeaderSearchIcon] = useState(false);
-  const lastScrollY = React.useRef(0);
-
-  // Next 14 days dynamic generation
-  const dates = useMemo(() => {
-    const monthNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-    const temp = [];
-    const today = new Date();
-    for (let i = 0; i < 14; i++) {
-      const nextDate = new Date(today);
-      nextDate.setDate(today.getDate() + i);
-      temp.push({
-        id: i.toString(),
-        dateNumber: nextDate.getDate().toString(),
-        month: monthNames[nextDate.getMonth()],
-      });
-    }
-    return temp;
-  }, []);
-
-  const openCategoryModal = (catLabel) => {
-    setSelectedCategory(catLabel);
-    setCategoryModalVisible(true);
-    Animated.parallel([
-      Animated.spring(categoryModalTranslateY, {
-        toValue: 0,
-        bounciness: 12,
-        speed: 10,
-        useNativeDriver: false,
-      }),
-      Animated.timing(categoryModalOpacity, {
-        toValue: 1,
-        duration: 300,
-        useNativeDriver: false,
-      })
-    ]).start();
-  };
-
-  const closeCategoryModal = () => {
-    Animated.parallel([
-      Animated.spring(categoryModalTranslateY, {
-        toValue: height,
-        bounciness: 6,
-        speed: 12,
-        useNativeDriver: false,
-      }),
-      Animated.timing(categoryModalOpacity, {
-        toValue: 0,
-        duration: 250,
-        useNativeDriver: false,
-      })
-    ]).start(() => {
-      setCategoryModalVisible(false);
-    });
-  };
-
-  const handleMainScroll = (event) => {
-    const offsetY = event.nativeEvent.contentOffset.y;
-
-    // Determine scroll direction for bottom dock collapse
-    const isScrollingDown = offsetY > lastScrollY.current;
-    lastScrollY.current = offsetY;
-
-    if (offsetY < 50) {
-      DeviceEventEmitter.emit('COLLAPSE_DOCK', false);
-    } else if (isScrollingDown) {
-      DeviceEventEmitter.emit('COLLAPSE_DOCK', true);
-    } else {
-      DeviceEventEmitter.emit('COLLAPSE_DOCK', false);
-    }
-
-    if (offsetY >= 100) {
-      if (!showHeaderSearchIcon) {
-        setShowHeaderSearchIcon(true);
-        Animated.parallel([
-          Animated.spring(searchIconScale, {
-            toValue: 1,
-            bounciness: 14,
-            speed: 12,
-            useNativeDriver: false,
-          }),
-          Animated.spring(searchBarHeight, {
-            toValue: 0,
-            bounciness: 0,
-            useNativeDriver: false,
-          }),
-          Animated.spring(searchBarMargin, {
-            toValue: 0,
-            bounciness: 0,
-            useNativeDriver: false,
-          }),
-          Animated.timing(searchBarOpacity, {
-            toValue: 0,
-            duration: 150,
-            useNativeDriver: false,
-          }),
-        ]).start();
-      }
-    } else {
-      if (showHeaderSearchIcon) {
-        setShowHeaderSearchIcon(false);
-        Animated.parallel([
-          Animated.spring(searchIconScale, {
-            toValue: 0,
-            bounciness: 0,
-            useNativeDriver: false,
-          }),
-          Animated.spring(searchBarHeight, {
-            toValue: 56,
-            bounciness: 8,
-            useNativeDriver: false,
-          }),
-          Animated.spring(searchBarMargin, {
-            toValue: 24,
-            bounciness: 8,
-            useNativeDriver: false,
-          }),
-          Animated.timing(searchBarOpacity, {
-            toValue: 1,
-            duration: 150,
-            useNativeDriver: false,
-          }),
-        ]).start();
-      }
-    }
-  };
-
-  const filteredDoctors = useMemo(() => {
-    if (!selectedCategory) return [];
-    return doctors.filter(doc => {
-      const cat = doc.category?.toLowerCase() || '';
-      const sel = selectedCategory.toLowerCase();
-      return cat.includes(sel) || sel.includes(cat) || (cat.length >= 5 && sel.startsWith(cat.substring(0, 5)));
-    });
-  }, [selectedCategory, doctors]);
-
-  const openModal = () => {
-    setLocationModalVisible(true);
-    Animated.parallel([
-      Animated.spring(modalTranslateY, {
-        toValue: 0,
-        friction: 6,
-        tension: 40,
-        useNativeDriver: false,
-      }),
-      Animated.timing(modalOpacity, {
-        toValue: 1,
-        duration: 300,
-        useNativeDriver: false,
-      })
-    ]).start();
-  };
-
-  const closeModal = () => {
-    Animated.parallel([
-      Animated.spring(modalTranslateY, {
-        toValue: height,
-        friction: 8,
-        tension: 30,
-        useNativeDriver: false,
-      }),
-      Animated.timing(modalOpacity, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: false,
-      })
-    ]).start(() => {
-      setLocationModalVisible(false);
-      isExpanded.current = false;
-      sheetHeight.setValue(height * 0.45);
-    });
-  };
-
-  const selectAddress = (addr) => {
-    LayoutAnimation.configureNext({
-      duration: 800, // Slowed down switching
-      create: {
-        type: LayoutAnimation.Types.spring,
-        property: LayoutAnimation.Properties.opacity,
-        springDamping: 0.65,
-      },
-      update: {
-        type: LayoutAnimation.Types.spring,
-        springDamping: 0.65,
-      },
-    });
-    const newAddresses = [addr, ...savedAddresses.filter(a => a.id !== addr.id)];
-    setSavedAddresses(newAddresses);
-  };
+  const [userName, setUserName] = useState('Rohan');
+  const [selectedLocation, setSelectedLocation] = useState('Indiranagar, Bengaluru');
+  const [unreadNotifications, setUnreadNotifications] = useState(3);
+  const [isDepartmentsExpanded, setIsDepartmentsExpanded] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
 
   const handleScroll = (event) => {
     const offsetY = event.nativeEvent.contentOffset.y;
-    if (offsetY > 10 && !isExpanded.current) {
-      isExpanded.current = true;
-      Animated.spring(sheetHeight, {
-        toValue: height * 0.85,
-        useNativeDriver: false,
-      }).start();
-    } else if (offsetY < -50 && isExpanded.current) {
-      isExpanded.current = false;
-      Animated.spring(sheetHeight, {
-        toValue: height * 0.45,
-        useNativeDriver: false,
-      }).start();
+    if (offsetY > 15 && !isScrolled) {
+      setIsScrolled(true);
+    } else if (offsetY <= 15 && isScrolled) {
+      setIsScrolled(false);
     }
   };
+
+  // 3 Staggered Infinite Loop Animations for Top-Left to Bottom-Right White Glare
+  const glareAnim1 = useRef(new Animated.Value(0)).current;
+  const glareAnim2 = useRef(new Animated.Value(0)).current;
+  const glareAnim3 = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    fetchUserProfile();
-    fetchDoctors();
-    startAutoScroll();
-    return () => stopAutoScroll();
+    const createStaggeredGlare = (animVal, delayMs) => {
+      return Animated.loop(
+        Animated.sequence([
+          Animated.delay(delayMs),
+          Animated.timing(animVal, {
+            toValue: 1,
+            duration: 1600,
+            useNativeDriver: true,
+          }),
+          Animated.timing(animVal, {
+            toValue: 0,
+            duration: 0,
+            useNativeDriver: true,
+          }),
+        ])
+      );
+    };
+
+    const l1 = createStaggeredGlare(glareAnim1, 0);
+    const l2 = createStaggeredGlare(glareAnim2, 500);
+    const l3 = createStaggeredGlare(glareAnim3, 1000);
+
+    l1.start();
+    l2.start();
+    l3.start();
+
+    return () => {
+      l1.stop();
+      l2.stop();
+      l3.stop();
+    };
+  }, [glareAnim1, glareAnim2, glareAnim3]);
+
+  // Interpolate top-left to bottom-right diagonal movement (-50 to 70px on both X and Y)
+  const getDiagonalGlareTransform = (animVal) => {
+    const translate = animVal.interpolate({
+      inputRange: [0, 1],
+      outputRange: [-50, 70],
+    });
+    return {
+      transform: [
+        { translateX: translate },
+        { translateY: translate },
+        { rotate: '45deg' },
+      ],
+    };
+  };
+
+  // 3.1 Device Local Time Greeting Logic
+  const getGreeting = () => {
+    const currentHour = new Date().getHours();
+    if (currentHour >= 5 && currentHour < 12) {
+      return 'Good morning';
+    } else if (currentHour >= 12 && currentHour < 17) {
+      return 'Good afternoon';
+    } else {
+      return 'Good evening';
+    }
+  };
+
+  // Fetch logged in user info & current location
+  useEffect(() => {
+    const loadUserData = async () => {
+      await AuthStore.init();
+      const storedName = AuthStore.getItem('user_name') || 'Rohan';
+      const storedLoc = AuthStore.getItem('user_location') || 'Indiranagar 100ft Road, Bengaluru';
+      setUserName(storedName);
+      setSelectedLocation(storedLoc);
+
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          if (loc && loc.coords) {
+            const geocode = await Location.reverseGeocodeAsync({
+              latitude: loc.coords.latitude,
+              longitude: loc.coords.longitude,
+            });
+            if (geocode && geocode.length > 0) {
+              const item = geocode[0];
+              const parts = [item.name || item.street, item.subregion || item.district || item.city, item.city || item.region].filter(Boolean);
+              const exactLoc = parts.length > 0 ? parts.join(', ') : 'Indiranagar, Bengaluru';
+              setSelectedLocation(exactLoc);
+              AuthStore.setItem('user_location', exactLoc);
+            }
+          }
+        }
+      } catch (err) {
+        console.log('Location fetch error on home screen:', err);
+      }
+    };
+    loadUserData();
   }, []);
 
-  const fetchDoctors = async () => {
-    try {
-      const { data, error } = await supabase.from('doctors').select('*');
-      if (error) throw error;
-      if (data) {
-        const mappedDoctors = data.map(doc => ({
-          ...doc,
-          id: doc.id,
-          name: doc.name,
-          category: doc.department || doc.specialization,
-          image: doc.profile_pic_url,
-          avatar: doc.profile_pic_url,
-          specialty: doc.qualification ? `${doc.qualification} ${doc.specialization}` : doc.specialization,
-          hospital: doc.hospital_name,
-          price: `₹${doc.consulting_fee}`,
-          rating: '4.8',
-          phone: doc.phone,
-        }));
-        setDoctors(mappedDoctors);
-      }
-    } catch (e) {
-      console.log('Error fetching doctors:', e);
-    }
-  };
-
-  const fetchUserProfile = async () => {
-    try {
-      const userId = AuthStore.getItem('user_id');
-      if (userId) {
-        const { data } = await supabase.from('app_users').select('first_name, last_name, saved_addresses').eq('id', userId).single();
-        if (data && data.first_name) {
-          setUserName(`${data.first_name} ${data.last_name || ''}`);
-
-          if (data.saved_addresses && Array.isArray(data.saved_addresses)) {
-            setSavedAddresses(data.saved_addresses);
-            if (data.saved_addresses.length > 0) {
-              setLocationText(data.saved_addresses[0].address_text || 'Location not set');
-            } else {
-              setLocationText('Location not set');
-            }
-          } else {
-            setLocationText('Location not set');
-          }
-        } else {
-          navigation.replace('PersonalDetails');
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching user profile:', error);
-      // fallback UI
-      setLocationText('Location not set');
-      setUserName('');
-    }
-  };
+  // Departments to display (Top 9 default - 3 rows of 3, or all 19 when expanded)
+  const displayedDepartments = isDepartmentsExpanded
+    ? ALL_DEPARTMENTS
+    : ALL_DEPARTMENTS.slice(0, 9);
 
   return (
-    <SafeAreaView style={styles.container}>
-      {!isDarkMode && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <ExpoImage
-            source={require('../../assets/bgvdo.gif')}
-            style={{
-              position: 'absolute',
-              width: height,
-              height: width,
-              top: (height - width) / 2,
-              left: (width - height) / 2,
-              transform: [{ rotate: '90deg' }],
-            }}
-            contentFit="cover"
-            autoplay
-            loop
-          />
-          <BlurView intensity={100} tint="light" style={StyleSheet.absoluteFill} />
-        </View>
-      )}
-      {/* Header Section */}
-      <View style={styles.headerContainer}>
-        <View style={styles.headerLeft}>
-          <View style={styles.userInfoContainer}>
-            <TouchableOpacity onPress={() => navigation.navigate('Profile')} activeOpacity={0.7}>
-              <Text style={styles.nameText}>{userName}</Text>
+    <View style={styles.container}>
+      <StatusBar
+        barStyle={isScrolled ? 'dark-content' : 'light-content'}
+        backgroundColor={isScrolled ? '#FFFFFF' : '#FF3D00'}
+      />
+
+      {/* FIXED STICKY TOP HEADER */}
+      <View
+        style={[
+          styles.fixedHeaderContainer,
+          {
+            backgroundColor: isScrolled ? '#FFFFFF' : 'transparent',
+            borderBottomColor: isScrolled ? '#EEF2F6' : 'transparent',
+            borderBottomWidth: isScrolled ? 1 : 0,
+            shadowColor: isScrolled ? '#000' : 'transparent',
+            shadowOpacity: isScrolled ? 0.05 : 0,
+            shadowRadius: isScrolled ? 4 : 0,
+            elevation: isScrolled ? 4 : 0,
+          },
+        ]}
+      >
+        <SafeAreaView edges={['top', 'left', 'right']}>
+          <View style={styles.topHeaderContainer}>
+            {/* Left Side: Location Selector & User Name */}
+            <TouchableOpacity
+              style={styles.locationContainer}
+              onPress={() => navigation.navigate('Location')}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.userNameHeaderTitle, { color: isScrolled ? '#121212' : '#FFFFFF' }]}>
+                {userName}
+              </Text>
+              <View style={styles.locationRow}>
+                <Ionicons name="location-sharp" size={13} color={isScrolled ? '#121212' : '#FFFFFF'} />
+                <Text
+                  style={[
+                    styles.locationTextRegular,
+                    { color: isScrolled ? '#555555' : 'rgba(255, 255, 255, 0.95)' },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {selectedLocation}
+                </Text>
+                <Feather name="chevron-down" size={12} color={isScrolled ? '#121212' : '#FFFFFF'} />
+              </View>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.locationContainer} onPress={openModal} activeOpacity={0.7}>
-              <Feather name="map-pin" size={12} color={theme.textSecondary} />
-              <Text style={styles.locationText} numberOfLines={1}>{locationText}</Text>
-              <Feather name="chevron-down" size={12} color={theme.textSecondary} style={{ marginLeft: 4 }} />
+
+            {/* Right Side: Notification Bell & Profile Avatar */}
+            <View style={styles.headerIconsRight}>
+              <TouchableOpacity
+                style={[
+                  styles.headerIconCircle,
+                  { backgroundColor: isScrolled ? 'rgba(0, 0, 0, 0.3)' : 'rgba(255, 255, 255, 0.3)' },
+                ]}
+                onPress={() => navigation.navigate('Notification')}
+                activeOpacity={0.7}
+              >
+                <Feather name="bell" size={20} color={isScrolled ? '#FFFFFF' : '#FFFFFF'} />
+                {unreadNotifications > 0 && (
+                  <View style={styles.notificationBadge}>
+                    <Text style={styles.notificationBadgeText}>{unreadNotifications}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.headerIconCircle,
+                  { backgroundColor: isScrolled ? 'rgba(0, 0, 0, 0.3)' : 'rgba(255, 255, 255, 0.3)' },
+                ]}
+                onPress={() => navigation.navigate('Profile')}
+                activeOpacity={0.7}
+              >
+                <Feather name="user" size={20} color={isScrolled ? '#FFFFFF' : '#FFFFFF'} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </SafeAreaView>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* TOP GRADIENT CONTAINER */}
+        <LinearGradient
+          colors={['#FF3D00', '#FFFFFF']}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={styles.topGradientContainer}
+        >
+          {/* Header Spacer for bottom margin differentiation from Search Bar */}
+          <SafeAreaView edges={['top']}>
+            <View style={{ height: 68 }} />
+          </SafeAreaView>
+
+          {/* 3.2 SEARCH BAR */}
+          <View style={styles.searchRowContainer}>
+            <TouchableOpacity
+              style={styles.searchBarTouchWrap}
+              onPress={() => navigation.navigate('Search')}
+              activeOpacity={0.9}
+            >
+              <Feather name="search" size={18} color="#FF3D00" />
+              <Text style={styles.searchPlaceholderText} numberOfLines={1}>
+                Search doctors, clinics, symptoms, lab tests...
+              </Text>
+              <Feather name="mic" size={18} color="#999999" />
             </TouchableOpacity>
+          </View>
+
+          {/* 3.3 PROMOTIONAL MAIN BANNER */}
+          <View style={styles.bannerSection}>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={() => navigation.navigate('Category', { category: 'All' })}
+            >
+              <Image
+                source={require('../../assets/banner-main.png')}
+                style={styles.mainBannerImage}
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
+          </View>
+
+          {/* THREE QUEUE TABS (WHITE BACKGROUND, CYAN CIRCLE PARTIALLY HIDDEN AT BOTTOM & RIGHT) */}
+          <View style={styles.queueTabsContainer}>
+            {/* Tab 1: Join Queue */}
+            <TouchableOpacity
+              style={styles.queueTabCard}
+              onPress={() => navigation.navigate('Queue', { queueType: 'Join Queue' })}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.queueTabTitle}>Join{'\n'}Queue</Text>
+              <View style={styles.queueIconCircleCyan}>
+                <MaterialCommunityIcons name="account-clock-outline" size={22} color="#FFFFFF" />
+              </View>
+            </TouchableOpacity>
+
+            {/* Tab 2: Instant Queue */}
+            <TouchableOpacity
+              style={styles.queueTabCard}
+              onPress={() => navigation.navigate('Queue', { queueType: 'Instant Queue' })}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.queueTabTitle}>Instant{'\n'}Queue</Text>
+              <View style={styles.queueIconCircleCyan}>
+                <MaterialCommunityIcons name="lightning-bolt-outline" size={22} color="#FFFFFF" />
+              </View>
+            </TouchableOpacity>
+
+            {/* Tab 3: Emergency Queue */}
+            <TouchableOpacity
+              style={styles.queueTabCard}
+              onPress={() => navigation.navigate('Queue', { queueType: 'Emergency Queue' })}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.queueTabTitle}>Emergency{'\n'}Queue</Text>
+              <View style={styles.queueIconCircleCyan}>
+                <MaterialCommunityIcons name="ambulance" size={22} color="#FFFFFF" />
+              </View>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+
+        {/* MAJOR CONTENT WHITE CONTAINER (#FFFFFF) */}
+        <View style={styles.whiteContainer}>
+          {/* ACTIVE LIVE QUEUE CARD (PLACED DIRECTLY ABOVE DEPARTMENTS SECTION) */}
+          {activeBooking && activeBooking.status === 'Active' && (
+            <TouchableOpacity
+              style={styles.activeQueueCardHome}
+              onPress={() => navigation.navigate('Queue', { queueType: 'Live Queue Pass', booking: activeBooking })}
+              activeOpacity={0.9}
+            >
+              <View style={styles.activeQueueHeaderRow}>
+                <View style={styles.activeQueuePulseRow}>
+                  <View style={styles.greenPulseDot} />
+                  <Text style={styles.activeQueueTag}>YOUR LIVE QUEUE TOKEN</Text>
+                </View>
+                <Text style={styles.activeQueueTokenNo}>Token {activeBooking.tokenNo || '#14'}</Text>
+              </View>
+
+              <View style={styles.activeQueueBodyRow}>
+                <View style={styles.activeQueueDoctorInfo}>
+                  <Text style={styles.activeQueueDocName}>{activeBooking.doctor?.name || 'Dr. Rajesh Sharma'}</Text>
+                  <Text style={styles.activeQueueDocSpec}>
+                    {activeBooking.doctor?.specialty || 'Cardiology'} • {activeBooking.doctor?.hospital || 'Manipal Hospital'}
+                  </Text>
+                  <Text style={styles.activeQueuePatientsAhead}>
+                    {activeBooking.patientsAhead || 2} Patients Ahead in Line
+                  </Text>
+                </View>
+
+                <View style={styles.activeQueueTimeBadge}>
+                  <Feather name="clock" size={13} color="#FF3D00" />
+                  <Text style={styles.activeQueueTimeText}>{activeBooking.estimatedTime || 'In 35 mins'}</Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          )}
+
+          {/* 3.4 DEPARTMENTS GRID (4 PER ROW, 2 ROWS ONLY: 7 ICONS + 1 SEE MORE TILE) */}
+          <View style={styles.categoriesSection}>
+            <View style={styles.departmentsGridContainer}>
+              {ALL_DEPARTMENTS.slice(0, 7).map((cat) => (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[styles.categoryCard, { width: CATEGORY_CARD_WIDTH }]}
+                  onPress={() => navigation.navigate('Category', { category: cat.label })}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.categoryImageBox}>
+                    <Image source={cat.image} style={styles.categoryLargeImage} resizeMode="contain" />
+                  </View>
+                  <View style={styles.categoryTextWrapper}>
+                    <Text style={styles.categoryLabelText} numberOfLines={2}>
+                      {cat.label}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+
+              {/* 4TH ICON IN 2ND ROW: SEE MORE TILE WITH CHEVRON DOWN */}
+              <TouchableOpacity
+                style={[styles.categoryCard, { width: CATEGORY_CARD_WIDTH }]}
+                onPress={() => navigation.navigate('Category', { category: 'All' })}
+                activeOpacity={0.8}
+              >
+                <View style={styles.categoryImageBox}>
+                  <Feather name="chevron-down" size={24} color="#FF3D00" />
+                </View>
+                <View style={styles.categoryTextWrapper}>
+                  <Text style={[styles.categoryLabelText, { color: '#FF3D00' }]} numberOfLines={2}>
+                    See more
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* 3.5 AI SYMPTOM CHECKER / CHATBOT ENTRY ("ASK BENZOE AI BANNER") */}
+          <TouchableOpacity
+            style={styles.aiBannerContainer}
+            onPress={() => navigation.navigate('AI')}
+            activeOpacity={0.9}
+          >
+            <Image
+              source={require('../../assets/ask-benzoe-banner.png')}
+              style={styles.aiBannerImage}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+
+          {/* 3.6 TOP FEATURED DOCTORS / CLINICS (LIGHT SKY BLUE BACKGROUND) */}
+          <View style={styles.nearbyDoctorsSectionContainer}>
+            {/* Header Row: "Nearby Doctors" on left (weight 700), "See All" on right */}
+            <View style={styles.nearbyDoctorsHeaderRow}>
+              <Text style={styles.nearbyDoctorsTitle}>Nearby Doctors</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('Category', { category: 'Top Doctors' })}>
+                <Text style={styles.seeAllText}>See All</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalDoctorsScroll}>
+              {FEATURED_DOCTORS.map((doc) => (
+                <TouchableOpacity
+                  key={doc.id}
+                  style={styles.featuredDoctorCardHorizontal}
+                  onPress={() => navigation.navigate('DoctorDetails', { doctor: doc })}
+                  activeOpacity={0.85}
+                >
+                  {/* Top Row: Name, Dept & Hospital, Exp on Top Left; Rating on Top Right */}
+                  <View style={styles.docCardTopRow}>
+                    <View style={styles.docCardInfoLeft}>
+                      <Text style={styles.docCardName} numberOfLines={1}>{doc.name}</Text>
+                      <Text style={styles.docCardDeptHospital} numberOfLines={1}>
+                        {doc.specialty} <Text style={styles.docDot}>•</Text> {doc.hospital}
+                      </Text>
+                      <Text style={styles.docCardExp}>{doc.experience}</Text>
+                    </View>
+
+                    <View style={styles.docCardRatingBadge}>
+                      <Ionicons name="star" size={12} color="#FFC107" />
+                      <Text style={styles.docCardRatingText}>{doc.rating}</Text>
+                    </View>
+                  </View>
+
+                  {/* Bottom Row: Join Queue CTA on Bottom Left; Male/Female Doctor Illustration on Bottom Right */}
+                  <View style={styles.docCardBottomRow}>
+                    <TouchableOpacity
+                      style={styles.docCardJoinQueueBtn}
+                      onPress={() => navigation.navigate('Queue', { queueType: 'Join Queue' })}
+                    >
+                      <Text style={styles.docCardJoinQueueBtnText}>Join Queue</Text>
+                    </TouchableOpacity>
+
+                    <Image
+                      source={doc.gender === 'male' ? require('../../assets/male-doc.png') : require('../../assets/female-doc.png')}
+                      style={styles.docCardBottomRightImage}
+                      resizeMode="contain"
+                    />
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+
+          {/* THREE SCALED-UP QUICK ACTION TABS (MOVED DIRECTLY BELOW NEARBY DOCTORS) */}
+          <View style={styles.quickActionTabsRow}>
+            {/* TAB 1: UPLOAD PRESCRIPTION (WARM CORAL/RED TINT) */}
+            <TouchableOpacity
+              style={[styles.quickActionTabCard, { backgroundColor: '#FFF2EE', borderColor: '#FFDCD3' }]}
+              onPress={() => navigation.navigate('Bookings')}
+              activeOpacity={0.85}
+            >
+              <View style={styles.quickActionTopRow}>
+                <View style={[styles.quickActionLeftIconCircle, { backgroundColor: '#FFFFFF', shadowColor: '#D32F2F', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 }]}>
+                  <Feather name="plus" size={15} color="#D32F2F" />
+                </View>
+              </View>
+              <Text style={[styles.quickActionTitle, { color: '#C0392B' }]} numberOfLines={2}>
+                Upload{'\n'}Prescription
+              </Text>
+              <MaterialCommunityIcons
+                name="file-upload"
+                size={44}
+                color="rgba(192, 57, 43, 0.45)"
+                style={styles.quickActionRotatedIcon}
+              />
+            </TouchableOpacity>
+
+            {/* TAB 2: CHECK RECORDS (DEEP ICE BLUE TINT) */}
+            <TouchableOpacity
+              style={[styles.quickActionTabCard, { backgroundColor: '#F0F6FF', borderColor: '#D4E4FF' }]}
+              onPress={() => navigation.navigate('Bookings')}
+              activeOpacity={0.85}
+            >
+              <View style={styles.quickActionTopRow}>
+                <View style={[styles.quickActionLeftIconCircle, { backgroundColor: '#FFFFFF', shadowColor: '#0052CC', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 }]}>
+                  <Feather name="file-text" size={15} color="#0066FF" />
+                </View>
+              </View>
+              <Text style={[styles.quickActionTitle, { color: '#1E40AF' }]} numberOfLines={2}>
+                Check{'\n'}Records
+              </Text>
+              <MaterialCommunityIcons
+                name="file-search"
+                size={44}
+                color="rgba(30, 64, 175, 0.45)"
+                style={styles.quickActionRotatedIcon}
+              />
+            </TouchableOpacity>
+
+            {/* TAB 3: MEDICAL HISTORY (FRESH MINT/TEAL TINT) */}
+            <TouchableOpacity
+              style={[styles.quickActionTabCard, { backgroundColor: '#F0FDF4', borderColor: '#C6F6D5' }]}
+              onPress={() => navigation.navigate('Bookings')}
+              activeOpacity={0.85}
+            >
+              <View style={styles.quickActionTopRow}>
+                <View style={[styles.quickActionLeftIconCircle, { backgroundColor: '#FFFFFF', shadowColor: '#046A38', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 }]}>
+                  <MaterialCommunityIcons name="history" size={15} color="#046A38" />
+                </View>
+              </View>
+              <Text style={[styles.quickActionTitle, { color: '#046A38' }]} numberOfLines={2}>
+                Medical{'\n'}History
+              </Text>
+              <MaterialCommunityIcons
+                name="timeline-text"
+                size={44}
+                color="rgba(4, 106, 56, 0.45)"
+                style={styles.quickActionRotatedIcon}
+              />
+            </TouchableOpacity>
+          </View>
+
+          {/* 3.9 MEMBERSHIP / BENZOE PLUS TEASER (PRO BANNER IMAGE) */}
+          <TouchableOpacity
+            style={styles.proBannerContainer}
+            onPress={() => navigation.navigate('Profile')}
+            activeOpacity={0.9}
+          >
+            <Image
+              source={require('../../assets/pro-bnr-img.png')}
+              style={styles.proBannerImage}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+
+          {/* BENZOE'S PROMISE TRUST SECTION (NO SUBHEADINGS/TAG TEXT - PURE VISUAL ACCENT LINES & DUAL BORDER RINGS) */}
+          <View style={styles.promiseSectionContainer}>
+            {/* HEADING WITH PURE VISUAL ACCENT LINES */}
+            <View style={styles.promiseHeaderWrapper}>
+              <View style={styles.promiseHeaderRow}>
+                <View style={styles.promiseFadedLineLeft} />
+                <View style={styles.promiseDotAccent} />
+                <Text style={styles.promiseHeaderTitle}>Benzoe's Promise</Text>
+                <View style={styles.promiseDotAccent} />
+                <View style={styles.promiseFadedLineRight} />
+              </View>
+            </View>
+
+            {/* 3 BADGES ROW */}
+            <View style={styles.promiseGridContainer}>
+              {/* 1. TRUSTED CLINICS */}
+              <View style={styles.promiseBadgeItem}>
+                <View style={[styles.promiseOuterRing, { borderColor: 'rgba(255, 61, 0, 0.08)' }]}>
+                  <View style={[styles.promiseInnerCircle, { backgroundColor: 'rgba(255, 61, 0, 0.04)', borderColor: 'rgba(255, 61, 0, 0.18)' }]}>
+                    <MaterialCommunityIcons name="shield-check" size={34} color="#FF3D00" />
+                    <Animated.View
+                      style={[
+                        styles.promiseGlareSheen,
+                        getDiagonalGlareTransform(glareAnim1),
+                      ]}
+                    />
+                  </View>
+                </View>
+                <Text style={styles.promiseItemLabel}>Trusted Clinics</Text>
+                <View style={[styles.promiseBottomVisualBar, { backgroundColor: 'rgba(255, 61, 0, 0.3)' }]} />
+              </View>
+
+              {/* 2. EXPERIENCED DOCTORS */}
+              <View style={styles.promiseBadgeItem}>
+                <View style={[styles.promiseOuterRing, { borderColor: 'rgba(0, 102, 255, 0.08)' }]}>
+                  <View style={[styles.promiseInnerCircle, { backgroundColor: 'rgba(0, 102, 255, 0.04)', borderColor: 'rgba(0, 102, 255, 0.18)' }]}>
+                    <MaterialCommunityIcons name="doctor" size={34} color="#0066FF" />
+                    <Animated.View
+                      style={[
+                        styles.promiseGlareSheen,
+                        getDiagonalGlareTransform(glareAnim2),
+                      ]}
+                    />
+                  </View>
+                </View>
+                <Text style={styles.promiseItemLabel}>Experienced Doctors</Text>
+                <View style={[styles.promiseBottomVisualBar, { backgroundColor: 'rgba(0, 102, 255, 0.3)' }]} />
+              </View>
+
+              {/* 3. HIGHLY RATED CARE */}
+              <View style={styles.promiseBadgeItem}>
+                <View style={[styles.promiseOuterRing, { borderColor: 'rgba(243, 156, 18, 0.08)' }]}>
+                  <View style={[styles.promiseInnerCircle, { backgroundColor: 'rgba(243, 156, 18, 0.04)', borderColor: 'rgba(243, 156, 18, 0.18)' }]}>
+                    <Ionicons name="star" size={32} color="#F39C12" />
+                    <Animated.View
+                      style={[
+                        styles.promiseGlareSheen,
+                        getDiagonalGlareTransform(glareAnim3),
+                      ]}
+                    />
+                  </View>
+                </View>
+                <Text style={styles.promiseItemLabel}>Highly Rated Care</Text>
+                <View style={[styles.promiseBottomVisualBar, { backgroundColor: 'rgba(243, 156, 18, 0.3)' }]} />
+              </View>
+            </View>
           </View>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Animated.View style={{ transform: [{ scale: searchIconScale }], opacity: searchIconScale }}>
-            <GlassWrapper
-              style={[styles.profileBtn, { marginRight: 10 }]}
-              isDarkMode={isDarkMode}
-              touchable={true}
-              onPress={() => { }}
-            >
-              <Feather name="search" size={24} color={theme.icon} />
-            </GlassWrapper>
-          </Animated.View>
-
-          <GlassWrapper
-            style={styles.profileBtn}
-            isDarkMode={isDarkMode}
-            touchable={true}
-            onPress={() => navigation.navigate('Notification')}
-          >
-            <Feather name="bell" size={24} color={theme.icon} />
-          </GlassWrapper>
-        </View>
-      </View>
-
-      {/* Main Scroll Content */}
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.mainScrollContent}
-        onScroll={handleMainScroll}
-        scrollEventThrottle={16}
-      >
-
-        {/* Search Bar */}
-        <Animated.View style={{ height: searchBarHeight, opacity: searchBarOpacity, marginBottom: searchBarMargin, overflow: 'hidden' }}>
-          <GlassWrapper style={[styles.searchContainer, { marginHorizontal: 24, marginBottom: 0 }]} isDarkMode={isDarkMode}>
-            <Feather name="search" size={20} color={theme.textSecondary} style={styles.searchIcon} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search"
-              placeholderTextColor={theme.textSecondary}
-            />
-          </GlassWrapper>
-        </Animated.View>
-
-
-
-        <Reanimated.ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.horizontalScroll}
-          onScroll={mainCategoriesScrollHandler}
-          scrollEventThrottle={16}
-          snapToInterval={96}
-          decelerationRate="fast"
-          snapToAlignment="start"
-        >
-          {categories.map((cat, index) => (
-            <AnimatedCategoryItem
-              key={cat.id}
-              icon={cat.icon}
-              label={cat.label}
-              theme={theme}
-              styles={styles}
-              navigation={navigation}
-              onPress={() => openCategoryModal(cat.label)}
-              isDarkMode={isDarkMode}
-              scrollX={mainCategoriesScrollX}
-              index={index}
-              screenWidth={width}
-            />
-          ))}
-        </Reanimated.ScrollView>
-
-        {/* Banner Section */}
-        <Reanimated.ScrollView
-          ref={bannersRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.horizontalScroll}
-          onScroll={bannersScrollHandler}
-          onMomentumScrollEnd={handleBannersMomentumScrollEnd}
-          onScrollBeginDrag={stopAutoScroll}
-          onScrollEndDrag={startAutoScroll}
-          scrollEventThrottle={16}
-          snapToInterval={width - 32}
-          decelerationRate="fast"
-          snapToAlignment="start"
-          contentOffset={{ x: width - 32, y: 0 }}
-          style={{ marginTop: 24 }}
-        >
-          {infiniteBanners.map((item, index) => (
-            <AnimatedBannerCard
-              key={`${item.id}-${index}`}
-              item={item}
-              scrollX={bannersScrollX}
-              index={index}
-              screenWidth={width}
-              isDarkMode={isDarkMode}
-              styles={styles}
-            />
-          ))}
-        </Reanimated.ScrollView>
-
-        {/* 4 Tabs Section */}
-        <View style={styles.tabsGrid}>
-          {homeTabs.map((tab) => (
-            <GlassWrapper key={tab.id} style={styles.tabCard} isDarkMode={isDarkMode} touchable={true}>
-              <View style={styles.tabContent}>
-                <View style={[styles.tabIconBtn, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
-                  <Feather name={tab.icon} size={20} color={tab.color} />
-                </View>
-                <Text style={styles.tabTitleText} numberOfLines={2}>{tab.title}</Text>
-              </View>
-            </GlassWrapper>
-          ))}
-        </View>
-
-        {/* Nearby Doctors Section with See All btn */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Nearby Doctors</Text>
-          <TouchableOpacity><Text style={styles.seeAllText}>See All</Text></TouchableOpacity>
-        </View>
-
-        <Reanimated.ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.horizontalScroll}
-          onScroll={doctorsScrollHandler}
-          scrollEventThrottle={16}
-          snapToInterval={width - 32}
-          decelerationRate="fast"
-          snapToAlignment="start"
-          style={{ marginBottom: 24 }}
-        >
-          {doctors.map((doctor, index) => (
-            <AnimatedDoctorCard
-              key={doctor.id}
-              item={doctor}
-              scrollX={doctorsScrollX}
-              index={index}
-              screenWidth={width}
-              isDarkMode={isDarkMode}
-              styles={styles}
-              theme={theme}
-              navigation={navigation}
-            />
-          ))}
-        </Reanimated.ScrollView>
-
-        {/* Bottom padding for dock */}
-        <View style={{ height: 100 }} />
+        <View style={{ height: 70 }} />
       </ScrollView>
-
-      {/* Location Popup Bottom Sheet */}
-      <Modal visible={isLocationModalVisible} transparent animationType="none">
-        <View style={StyleSheet.absoluteFill}>
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: modalOpacity }]}>
-            <BlurView intensity={25} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.5)' }]} />
-          </Animated.View>
-          <TouchableOpacity
-            style={styles.modalOverlay}
-            activeOpacity={1}
-            onPressOut={closeModal}
-          >
-            <TouchableWithoutFeedback>
-              <Animated.View style={[styles.bottomSheet, { height: sheetHeight, transform: [{ translateY: modalTranslateY }] }]}>
-                <BlurView intensity={isDarkMode ? 25 : 10} tint={isDarkMode ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-                <View style={styles.sheetHeader}>
-                  <GlassWrapper onPress={closeModal} style={styles.sheetIconBtn} isDarkMode={isDarkMode} touchable={true}>
-                    <Feather name="chevron-down" size={24} color={theme.text} />
-                  </GlassWrapper>
-                  <Text style={styles.sheetTitle}>My Location</Text>
-                  <GlassWrapper onPress={() => {
-                    closeModal();
-                    setTimeout(() => navigation.navigate('Addresses'), 300);
-                  }} style={styles.sheetIconBtn} isDarkMode={isDarkMode} touchable={true}>
-                    <Feather name="arrow-up-right" size={24} color={theme.text} />
-                  </GlassWrapper>
-                </View>
-
-                <ScrollView
-                  style={styles.sheetScroll}
-                  onScroll={handleScroll}
-                  scrollEventThrottle={16}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {savedAddresses.map((addr, idx) => {
-                    const isSelected = idx === 0;
-                    if (isSelected) {
-                      return (
-                        <GlassWrapper
-                          key={addr.id || idx}
-                          style={[styles.addressItem, styles.addressItemActive]}
-                          isDarkMode={isDarkMode}
-                          touchable={true}
-                          onPress={() => selectAddress(addr)}
-                        >
-                          <Feather name="map-pin" size={20} color={theme.primary} />
-                          <Text style={[styles.addressItemText, { color: theme.primary, fontWeight: '600' }]} numberOfLines={2}>
-                            {addr.address_text}
-                          </Text>
-                          <Feather name="check-circle" size={20} color={theme.primary} />
-                        </GlassWrapper>
-                      );
-                    }
-                    return (
-                      <TouchableOpacity
-                        key={addr.id || idx}
-                        style={styles.addressItem}
-                        onPress={() => selectAddress(addr)}
-                        activeOpacity={0.7}
-                      >
-                        <Feather name="map-pin" size={20} color={theme.textSecondary} />
-                        <Text style={styles.addressItemText} numberOfLines={2}>
-                          {addr.address_text}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                  {savedAddresses.length === 0 && (
-                    <Text style={styles.noAddressText}>No saved addresses.</Text>
-                  )}
-                </ScrollView>
-              </Animated.View>
-            </TouchableWithoutFeedback>
-          </TouchableOpacity>
-        </View>
-      </Modal>
-
-      {/* Category Popup Bottom Sheet */}
-      <Modal visible={isCategoryModalVisible} transparent animationType="none">
-        <View style={StyleSheet.absoluteFill}>
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: categoryModalOpacity }]}>
-            <BlurView intensity={25} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.5)' }]} />
-          </Animated.View>
-          <TouchableOpacity
-            style={styles.modalOverlay}
-            activeOpacity={1}
-            onPressOut={closeCategoryModal}
-          >
-            <TouchableWithoutFeedback>
-              <Animated.View style={[styles.categoryAnimatedContainer, { transform: [{ translateY: categoryModalTranslateY }] }]}>
-                {/* Horizontal Scroll of Dates ABOVE and OUTSIDE the popup with Glass Feel */}
-                <View style={styles.outerDatesContainer}>
-                  <Reanimated.ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.outerDatesScroll}
-                    onScroll={categoryScrollHandler}
-                    scrollEventThrottle={16}
-                    snapToInterval={72}
-                    decelerationRate="fast"
-                    snapToAlignment="start"
-                  >
-                    {dates.map((item, index) => {
-                      const isSelected = item.id === selectedDateId;
-                      return (
-                        <AnimatedDateBox
-                          key={item.id}
-                          item={item}
-                          isSelected={isSelected}
-                          onPress={() => setSelectedDateId(item.id)}
-                          scrollX={categoryScrollX}
-                          index={index}
-                          screenWidth={width}
-                          isDarkMode={isDarkMode}
-                          styles={styles}
-                        />
-                      );
-                    })}
-                  </Reanimated.ScrollView>
-                </View>
-
-                {/* Bottom Sheet Popup content */}
-                <View style={styles.categoryBottomSheet}>
-                  <BlurView intensity={isDarkMode ? 25 : 10} tint={isDarkMode ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-
-                  {/* Header: Chevron down top left, category name center, arrow top right to navigate */}
-                  <View style={styles.sheetHeader}>
-                    <GlassWrapper onPress={closeCategoryModal} style={styles.sheetIconBtn} isDarkMode={isDarkMode} touchable={true}>
-                      <Feather name="chevron-down" size={24} color={theme.text} />
-                    </GlassWrapper>
-
-                    <Text style={styles.sheetTitle}>{selectedCategory}</Text>
-
-                    <GlassWrapper onPress={() => {
-                      closeCategoryModal();
-                      setTimeout(() => navigation.navigate('Category', { category: selectedCategory }), 300);
-                    }} style={styles.sheetIconBtn} isDarkMode={isDarkMode} touchable={true}>
-                      <Feather name="arrow-right" size={24} color={theme.text} />
-                    </GlassWrapper>
-                  </View>
-
-                  {/* Doctor List */}
-                  <ScrollView
-                    style={styles.categoryDoctorsList}
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={{ paddingBottom: 40 }}
-                  >
-                    {filteredDoctors.map((doc) => (
-                      <TouchableOpacity
-                        key={doc.id}
-                        activeOpacity={0.9}
-                        onPress={() => {
-                          closeCategoryModal();
-                          setTimeout(() => navigation.navigate('DoctorDetails', { doctor: doc, category: selectedCategory }), 300);
-                        }}
-                      >
-                        <View style={styles.popupDoctorCard}>
-                          <BlurView intensity={25} tint={isDarkMode ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-                          <View style={styles.popupDoctorTopRow}>
-                            <Image source={{ uri: doc.avatar }} style={styles.popupDoctorAvatar} />
-                            <View style={styles.popupDoctorInfo}>
-                              <Text style={styles.popupDoctorName}>{doc.name}</Text>
-                              <Text style={styles.popupDoctorSpecialty}>{doc.specialty}</Text>
-                              <Text style={styles.popupDoctorHospital}>{doc.hospital}</Text>
-                            </View>
-                            <View style={styles.popupRatingBadge}>
-                              <FontAwesome name="star" size={14} color="#FFD700" />
-                              <Text style={styles.popupRatingText}>{doc.rating}</Text>
-                            </View>
-                          </View>
-
-                          <View style={styles.popupDoctorBottomRow}>
-                            <View>
-                              <Text style={styles.popupPriceText}>{doc.price}</Text>
-                              <Text style={styles.popupPerSessionText}>Per session</Text>
-                            </View>
-                            <View style={styles.circleActionBtn}>
-                              <Feather name="arrow-up-right" size={18} color={theme.icon} />
-                            </View>
-                          </View>
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </View>
-              </Animated.View>
-            </TouchableWithoutFeedback>
-          </TouchableOpacity>
-        </View>
-      </Modal>
-
-    </SafeAreaView>
-  );
-}
-
-export default function WrappedHomeScreen(props) {
-  return (
-    <ErrorBoundary>
-      <HomeScreen {...props} />
-    </ErrorBoundary>
-  );
-}
-
-const CategoryItem = ({ icon, label, theme, styles, navigation, onPress, isDarkMode }) => {
-  return (
-    <View style={styles.categoryItem}>
-      <GlassWrapper
-        style={styles.categoryIconContainer}
-        isDarkMode={isDarkMode}
-        touchable={true}
-        onPress={onPress || (() => navigation.navigate('Category', { category: label }))}
-      >
-        <MaterialCommunityIcons name={icon} size={28} color={theme.icon} />
-      </GlassWrapper>
-      <Text style={styles.categoryLabel}>{label}</Text>
     </View>
   );
-};
+}
 
-const makeStyles = (theme, isDarkMode) => StyleSheet.create({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: isDarkMode ? theme.background : 'transparent',
+    backgroundColor: '#FFFFFF',
   },
-  headerContainer: {
+  scrollContent: {
+    paddingTop: 0,
+  },
+  fixedHeaderContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 100,
+    elevation: 10,
+  },
+  topGradientContainer: {
+    width: '100%',
+    paddingBottom: 10,
+  },
+  topHeaderContainer: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    marginTop: 10,
-    marginBottom: 10,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  userInfoContainer: {
-    justifyContent: 'center',
-  },
-  nameText: {
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-    color: theme.text,
-    marginBottom: 2,
+    paddingHorizontal: 25,
+    paddingTop: 8,
+    paddingBottom: 10,
   },
   locationContainer: {
+    flex: 1,
+  },
+  userNameHeaderTitle: {
+    fontSize: 25,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+  },
+  locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 3,
+    marginTop: 2,
   },
-  locationText: {
-    fontSize: 14,
-    color: theme.textSecondary,
-    fontWeight: '500',
-    marginLeft: 4,
-    maxWidth: 200,
+  locationTextRegular: {
+    fontSize: 13,
+    fontWeight: '400',
+    color: 'rgba(255, 255, 255, 0.95)',
+    maxWidth: 180,
   },
-  profileBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: theme.surface,
+  headerIconsRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: theme.border,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+
   },
-  mainScrollContent: {
-    paddingBottom: 20,
+  notificationBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: '#D32F2F',
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
   },
-  searchContainer: {
+  notificationBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  searchRowContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.surface,
-    borderRadius: 100,
     paddingHorizontal: 16,
-    height: 56,
-    marginHorizontal: 24,
-    marginTop: 0,
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: theme.border,
+    marginTop: 6,
+    marginBottom: 12,
   },
-  searchIcon: {
-    marginRight: 10,
-  },
-  searchInput: {
+  searchBarTouchWrap: {
     flex: 1,
-    fontSize: 16,
-    fontWeight: '400',
-    color: theme.text,
+    height: 46,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 23,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    gap: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  searchPlaceholderText: {
+    fontSize: 13,
+    color: '#777777',
+    flex: 1,
+  },
+  bannerSection: {
+    width: '100%',
+
+  },
+  mainBannerImage: {
+    width: '100%',
+    height: (SCREEN_WIDTH - 32) / 2.82,
+    borderRadius: 16,
+  },
+  queueTabsContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    marginTop: 8,
+    gap: 10,
+  },
+  queueTabCard: {
+    flex: 1,
+    height: 60,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
+    position: 'relative',
+    justifyContent: 'flex-start',
+    overflow: 'hidden',
+  },
+  queueTabTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#121212',
+    lineHeight: 17,
+    zIndex: 2,
+  },
+  queueIconCircleCyan: {
+    position: 'absolute',
+    bottom: -10,
+    right: -10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#00BCD4',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingRight: 4,
+    paddingBottom: 4,
+    zIndex: 1,
+  },
+  whiteContainer: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 16,
+    paddingHorizontal: 16,
+  },
+  preDepartmentsBannerContainer: {
+    width: '100%',
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  preDepartmentsBannerImage: {
+    width: '100%',
+    height: (SCREEN_WIDTH - 32) / 4.69,
+    borderRadius: 14,
+  },
+  categoriesSection: {
+
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    marginBottom: 16,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: theme.text,
-    letterSpacing: -0.5,
-  },
-  seeAllText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: theme.primary,
-  },
-  horizontalScroll: {
-    paddingHorizontal: 24,
-    paddingBottom: 8,
-  },
-
-  /* Appointment Banner */
-  appointmentBanner: {
-    backgroundColor: theme.surface,
-    marginHorizontal: 24,
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: theme.border,
-    shadowColor: 'rgba(0,0,0,0.05)',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 1,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  appointmentHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  appointmentTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: theme.text,
-  },
-  appointmentBody: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  appointmentImage: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    marginRight: 16,
-  },
-  appointmentInfo: {
-    flex: 1,
-  },
-  appointmentDoctor: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: theme.text,
-    marginBottom: 4,
-  },
-  appointmentTime: {
-    fontSize: 14,
-    color: theme.textSecondary,
-    fontWeight: '500',
-  },
-
-  /* Categories */
-  categoryItem: {
-    alignItems: 'center',
-    marginRight: 20,
-  },
-  categoryIconContainer: {
-    width: 64,
-    height: 64,
-    borderRadius: 64,
-    backgroundColor: theme.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  categoryLabel: {
-    textAlign: 'center',
-    fontSize: 13,
-    color: theme.text,
-    fontWeight: '600',
-  },
-
-  /* Quick Actions Grid */
-  quickActionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    marginBottom: 24,
-    marginTop: 16,
-  },
-  quickActionBtn: {
-    width: '25%',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  quickActionIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: theme.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  quickActionText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: theme.text,
-    textAlign: 'center',
-  },
-
-  /* Doctor Cards */
-  doctorCard: {
-    width: 260,
-    backgroundColor: theme.surface,
-    borderRadius: 20,
-    padding: 16,
-    marginRight: 16,
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  doctorImage: {
-    width: '100%',
-    height: 120,
-    borderRadius: 12,
-    marginBottom: 12,
-    backgroundColor: '#EAEAEA',
-  },
-  doctorInfo: {
-    flex: 1,
-  },
-  doctorName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: theme.text,
-    marginBottom: 4,
-  },
-  doctorCategory: {
-    fontSize: 14,
-    color: theme.textSecondary,
-    marginBottom: 8,
-  },
-  doctorRatingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  doctorRatingText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: theme.text,
-    marginLeft: 6,
-  },
-  visitBtn: {
-    backgroundColor: theme.primary,
-    borderRadius: 999,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  visitBtnText: {
-    color: theme.primaryText,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-
-  /* Hospital Cards */
-  hospitalCard: {
-    width: 240,
-    backgroundColor: theme.surface,
-    borderRadius: 20,
-    marginRight: 16,
-    borderWidth: 1,
-    borderColor: theme.border,
-    overflow: 'hidden',
-  },
-  hospitalImage: {
-    width: '100%',
-    height: 100,
-    backgroundColor: '#EAEAEA',
-  },
-  hospitalInfo: {
-    padding: 16,
-  },
-  hospitalName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: theme.text,
-    marginBottom: 6,
-  },
-  hospitalRatingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  hospitalRatingText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: theme.textSecondary,
-    marginLeft: 6,
-  },
-
-  /* Article Cards */
-  articleCard: {
-    width: 220,
-    backgroundColor: theme.surface,
-    borderRadius: 20,
-    marginRight: 16,
-    borderWidth: 1,
-    borderColor: theme.border,
-    overflow: 'hidden',
-  },
-  articleImage: {
-    width: '100%',
-    height: 120,
-    backgroundColor: '#EAEAEA',
-  },
-  articleInfo: {
-    padding: 16,
-  },
-  articleTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: theme.text,
-    marginBottom: 8,
-    lineHeight: 20,
-  },
-  articleTime: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: theme.textSecondary,
-  },
-
-  /* Modal */
-  modalOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'transparent',
-  },
-  bottomSheet: {
-    backgroundColor: isDarkMode ? 'rgba(30,30,30,0.5)' : 'rgba(255,255,255,0.5)',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 24,
-    paddingHorizontal: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 10,
-    overflow: 'hidden',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  sheetIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  sheetTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: theme.text,
-    letterSpacing: -0.5,
-  },
-  sheetScroll: {
-    flex: 1,
-  },
-  addressItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border,
-  },
-  addressItemActive: {
-    backgroundColor: theme.surface,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderColor: theme.primary,
-    marginBottom: 8,
-    marginTop: 8,
-  },
-  addressItemText: {
-    flex: 1,
-    fontSize: 15,
-    color: theme.text,
-    marginLeft: 14,
-    marginRight: 14,
-    lineHeight: 20,
-  },
-  noAddressText: {
-    textAlign: 'center',
-    marginTop: 40,
-    color: theme.textSecondary,
-    fontSize: 15,
-  },
-  categoryAnimatedContainer: {
-    width: '100%',
-    justifyContent: 'flex-end',
-  },
-  outerDatesContainer: {
-    marginBottom: 20,
-  },
-  outerDatesScroll: {
-    paddingHorizontal: 24,
-  },
-  glassDateBox: {
-    width: 60,
-    height: 90,
-    borderRadius: 30,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-    backgroundColor: isDarkMode ? 'rgba(30, 30, 30, 0.5)' : 'rgba(255, 255, 255, 0.5)',
-  },
-  glassDateBoxActive: {
-    backgroundColor: isDarkMode ? '#FFFFFF' : '#1d0303ff',
-  },
-  glassDateMonth: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: isDarkMode ? '#FFFFFF' : '#000000',
-    marginBottom: 8,
-    backgroundColor: 'transparent',
-  },
-  glassDateNumber: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: isDarkMode ? '#FFFFFF' : '#000000',
-    backgroundColor: 'transparent',
-  },
-  glassDateTextActive: {
-    color: isDarkMode ? '#000000' : '#FFFFFF',
-  },
-  categoryBottomSheet: {
-    backgroundColor: isDarkMode ? 'rgba(30,30,30,0.5)' : 'rgba(255,255,255,0.5)',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 24,
-    paddingHorizontal: 24,
-    height: height * 0.65,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 10,
-  },
-  categoryDoctorsList: {
-    flex: 1,
-    marginTop: 10,
-  },
-  popupDoctorCard: {
-    backgroundColor: isDarkMode ? 'rgba(30, 30, 30, 0.2)' : 'rgba(255, 255, 255, 0.25)',
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.4)',
-    overflow: 'hidden',
-  },
-  popupDoctorTopRow: {
-    flexDirection: 'row',
     alignItems: 'flex-start',
     marginBottom: 12,
   },
-  popupDoctorAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#121212',
   },
-  popupDoctorInfo: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  popupDoctorName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: theme.text,
-  },
-  popupDoctorSpecialty: {
+  sectionSubtitle: {
     fontSize: 12,
-    color: theme.textSecondary,
-  },
-  popupDoctorHospital: {
-    fontSize: 11,
-    color: theme.textSecondary,
+    color: '#777777',
     marginTop: 2,
   },
-  popupRatingBadge: {
+  seeAllText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FF3D00',
+  },
+  departmentsGridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  categoryCard: {
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+    borderRadius: 16,
+    paddingTop: 0,
+    paddingBottom: 8,
+    paddingHorizontal: 0,
+    overflow: 'hidden',
+  },
+  categoryImageBox: {
+    width: '100%',
+    height: 60,
+    padding: 0,
+    margin: 0,
+    backgroundColor: 'transparent',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  categoryLargeImage: {
+    width: '100%',
+    height: '100%',
+  },
+  categoryTextWrapper: {
+    width: '100%',
+    paddingHorizontal: 4,
+    alignItems: 'center',
+  },
+  categoryLabelText: {
+    fontSize: 12,
+    fontWeight: '500',
+    textAlign: 'center',
+    color: '#1A1A1A',
+    lineHeight: 13,
+  },
+
+  /* QUICK ACTION TABS (BELOW DEPARTMENTS) */
+  quickActionTabsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+    marginBottom: 16,
+  },
+  quickActionTabCard: {
+    flex: 1,
+    height: 86,
+    borderRadius: 16,
+    padding: 12,
+    justifyContent: 'space-between',
+    position: 'relative',
+    overflow: 'hidden',
+    borderWidth: 1,
+  },
+  quickActionTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.iconBackground,
+    marginBottom: 8,
+  },
+  quickActionLeftIconCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  quickActionTitle: {
+    fontSize: 10,
+    fontWeight: '500',
+    lineHeight: 13,
+    zIndex: 2,
+  },
+  quickActionRotatedIcon: {
+    position: 'absolute',
+    bottom: -10,
+    right: -10,
+    transform: [{ rotate: '-18deg' }],
+    zIndex: 1,
+  },
+
+  /* 3.5 AI SYMPTOM CHECKER / CHATBOT ENTRY BANNER */
+  aiBannerContainer: {
+    width: '100%',
+    overflow: 'hidden',
+  },
+  aiBannerImage: {
+    width: '100%',
+    height: (SCREEN_WIDTH - 32) / 2,
+
+  },
+
+  sectionContainer: {
+
+  },
+  nearbyDoctorsSectionContainer: {
+    marginBottom: 16,
+    backgroundColor: '#EBF5FF',
+    borderRadius: 20,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#D6E8FA',
+  },
+  nearbyDoctorsHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  nearbyDoctorsTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#121212',
+  },
+  horizontalDoctorsScroll: {
+    gap: 12,
+  },
+  featuredDoctorCardHorizontal: {
+    width: 270,
+    height: 140,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 14,
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#E2EEFA',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  docCardTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  docCardInfoLeft: {
+    flex: 1,
+  },
+  docCardName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#121212',
+  },
+  docCardDeptHospital: {
+    fontSize: 10,
+    fontWeight: '500',
+    color: '#FF3D00',
+    marginTop: 2,
+  },
+  docDot: {
+    color: '#999999',
+    fontWeight: '400',
+  },
+  docCardExp: {
+    fontSize: 10,
+    color: '#777777',
+    marginTop: 2,
+  },
+  docCardRatingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF9E6',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
+    gap: 3,
   },
-  popupRatingText: {
+  docCardRatingText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: theme.text,
-    marginLeft: 4,
-  },
-  popupDoctorBottomRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: theme.border,
-    paddingTop: 12,
-  },
-  popupPriceText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: theme.text,
-  },
-  popupPerSessionText: {
-    fontSize: 11,
-    color: theme.textSecondary,
-  },
-  bannerCard: {
-    height: 300,
-    borderRadius: 24,
-    padding: 24,
-    justifyContent: 'space-between',
-    backgroundColor: isDarkMode ? 'rgba(30, 30, 30, 0.4)' : 'rgba(255, 255, 255, 0.4)',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  bannerHeader: {
-    flex: 1,
-    paddingRight: 110,
-  },
-  bannerImageStyle: {
-    position: 'absolute',
-    bottom: -80,
-    right: -60,
-    width: 350,
-    height: 350,
-  },
-  bannerTag: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: '#208AEF',
-    marginBottom: 16,
-  },
-  bannerTagText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FFF',
-  },
-  bannerTitle: {
-    fontSize: 26,
     fontWeight: '800',
-    color: theme.text,
-    marginBottom: 8,
-    letterSpacing: -0.5,
+    color: '#D4AC0D',
   },
-  bannerSubtitle: {
-    fontSize: 14,
-    color: theme.textSecondary,
-    lineHeight: 20,
-  },
-  bannerBtn: {
+  docCardBottomRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFF',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 20,
-    zIndex: 10,
-  },
-  bannerBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#000',
-    marginRight: 8,
-  },
-  tabsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    paddingHorizontal: 24,
-    marginVertical: 24,
+    alignItems: 'flex-end',
+    marginTop: 8,
   },
-  tabCard: {
-    width: (width - 64) / 2,
-    height: 80,
-    borderRadius: 20,
-    marginBottom: 16,
-    overflow: 'hidden',
+  docCardJoinQueueBtn: {
+    height: 32,
+    paddingHorizontal: 14,
+    backgroundColor: '#FFF0EC',
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderWidth: 1,
-    borderColor: theme.border,
+    borderColor: '#FFE0D8',
   },
-  tabContent: {
-    flex: 1,
+  docCardJoinQueueBtnText: {
+    color: '#FF3D00',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  docCardBottomRightImage: {
+    width: 75,
+    height: 75,
+    position: 'absolute',
+    bottom: -14,
+    right: -14,
+  },
+
+  /* 3.7 LAB TESTS & PACKAGES */
+  labScrollContainer: {
+    gap: 12,
+  },
+  labPackageCard: {
+    width: 210,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#EEF2F6',
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+  },
+  labImage: {
+    width: '100%',
+    height: 100,
+  },
+  labTag: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: '#2ECC71',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  labTagText: {
+    color: '#FFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  labContent: {
+    padding: 12,
+  },
+  labTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#121212',
+  },
+  labSub: {
+    fontSize: 11,
+    color: '#777',
+    marginTop: 2,
+  },
+  labPriceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    gap: 6,
+    marginVertical: 8,
   },
-  tabIconBtn: {
+  labPrice: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#FF3D00',
+  },
+  labOriginalPrice: {
+    fontSize: 12,
+    color: '#999',
+    textDecorationLine: 'line-through',
+  },
+  bookTestBtn: {
+    height: 34,
+    backgroundColor: '#0066FF',
+    borderRadius: 17,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bookTestBtnText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  /* 3.8 HEALTH RECORDS QUICK ACCESS */
+  recordsStripRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+
+  },
+  recordBox: {
+    flex: 1,
+    backgroundColor: '#F9FAFC',
+    borderRadius: 14,
+    padding: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#EEF2F6',
+  },
+  recordIconCircle: {
     width: 44,
     height: 44,
     borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginBottom: 6,
   },
-  tabTitleText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    color: theme.text,
-  },
-  doctorCardNew: {
-    padding: 20,
-    borderRadius: 24,
-    backgroundColor: isDarkMode ? 'rgba(30, 30, 30, 0.4)' : 'rgba(255, 255, 255, 0.4)',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  doctorCardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  doctorAvatarNew: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    marginRight: 16,
-  },
-  doctorInfoNew: {
-    flex: 1,
-  },
-  doctorNameNew: {
-    fontSize: 18,
+  recordTitle: {
+    fontSize: 12,
     fontWeight: '700',
-    color: theme.text,
+    color: '#121212',
   },
-  doctorCategoryNew: {
-    fontSize: 14,
-    color: theme.textSecondary,
-    marginVertical: 2,
+  recordBadge: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#777777',
+    marginTop: 2,
   },
-  doctorRatingRowNew: {
+
+  /* 3.9 MEMBERSHIP / BENZOE PLUS TEASER BANNER */
+  proBannerContainer: {
+    width: '100%',
+    marginBottom: 16,
+    borderRadius: 18,
+    overflow: 'hidden',
+    marginTop: 12,
+  },
+  proBannerImage: {
+    width: '100%',
+    height: (SCREEN_WIDTH - 32) / 2.26,
+    borderRadius: 18,
+  },
+
+  /* BENZOE'S PROMISE TRUST SECTION */
+  promiseSectionContainer: {
+    marginVertical: 30,
+    marginBottom: 200,
+    alignItems: 'center',
+    width: '100%',
+  },
+  promiseHeaderWrapper: {
+    alignItems: 'center',
+    marginBottom: 28,
+  },
+  promiseHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
-  doctorRatingTextNew: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: theme.text,
-    marginLeft: 4,
+  promiseFadedLineLeft: {
+    width: 32,
+    height: 1.5,
+    backgroundColor: 'rgba(255, 61, 0, 0.25)',
+    borderRadius: 1,
   },
-  doctorCardBottom: {
+  promiseFadedLineRight: {
+    width: 32,
+    height: 1.5,
+    backgroundColor: 'rgba(255, 61, 0, 0.25)',
+    borderRadius: 1,
+  },
+  promiseDotAccent: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#FF3D00',
+    opacity: 0.6,
+  },
+  promiseHeaderTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#121212',
+    textAlign: 'center',
+    letterSpacing: 0.2,
+  },
+  promiseGridContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 4,
+  },
+  promiseBadgeItem: {
+    width: '31%',
+    alignItems: 'center',
+  },
+  promiseOuterRing: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 1,
+    padding: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  promiseInnerCircle: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 31,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  promiseGlareSheen: {
+    position: 'absolute',
+    top: -25,
+    left: -25,
+    width: 22,
+    height: 100,
+    backgroundColor: '#FFFFFF',
+    opacity: 0.85,
+    shadowColor: '#FFFFFF',
+    shadowOpacity: 1,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  promiseItemLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#121212',
+    textAlign: 'center',
+    lineHeight: 14,
+  },
+  promiseBottomVisualBar: {
+    width: 18,
+    height: 2.5,
+    borderRadius: 2,
+    marginTop: 6,
+  },
+
+  /* ACTIVE QUEUE CARD HOME (PLACED DIRECTLY ABOVE DEPARTMENTS GRID) */
+  activeQueueCardHome: {
+    backgroundColor: '#FFF0EC',
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#FFDCD3',
+    elevation: 3,
+    shadowColor: '#FF3D00',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+  },
+  activeQueueHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: theme.border,
-    paddingTop: 16,
+    marginBottom: 8,
   },
-  doctorPriceNew: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: theme.text,
-  },
-  doctorPriceSub: {
-    fontSize: 12,
-    color: theme.textSecondary,
-  },
-  doctorVisitBtn: {
+  activeQueuePulseRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
+    gap: 6,
   },
-  doctorVisitText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: theme.primaryText,
-    marginRight: 6,
+  greenPulseDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#2ECC71',
+  },
+  activeQueueTag: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#FF3D00',
+    letterSpacing: 0.5,
+  },
+  activeQueueTokenNo: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#FF3D00',
+  },
+  activeQueueBodyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+  },
+  activeQueueDoctorInfo: {
+    flex: 1,
+    marginRight: 8,
+  },
+  activeQueueDocName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#121212',
+  },
+  activeQueueDocSpec: {
+    fontSize: 11,
+    color: '#666666',
+    marginTop: 2,
+  },
+  activeQueuePatientsAhead: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FF3D00',
+    marginTop: 3,
+  },
+  activeQueueTimeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FFE0D8',
+  },
+  activeQueueTimeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FF3D00',
   },
 });
