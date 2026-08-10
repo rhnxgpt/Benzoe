@@ -80,6 +80,7 @@ export default function EditProfileScreen() {
         })
         .eq('id', userId);
 
+      AuthStore.setItem('user_name', `${firstName} ${lastName}`.trim());
       if (error) throw error;
       navigation.goBack();
     } catch (error) {

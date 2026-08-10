@@ -48,7 +48,7 @@ export default function RegisterScreen() {
       setLoading(false);
       navigation.reset({
         index: 0,
-        routes: [{ name: 'MainTabs' }],
+        routes: [{ name: 'PersonalDetails' }],
       });
     }
   };

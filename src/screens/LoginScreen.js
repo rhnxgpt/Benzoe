@@ -47,7 +47,7 @@ export default function LoginScreen() {
       setLoading(false);
       navigation.reset({
         index: 0,
-        routes: [{ name: 'MainTabs' }],
+        routes: [{ name: 'PersonalDetails' }],
       });
     }
   };
